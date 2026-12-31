@@ -1,5 +1,6 @@
 const base = (
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
+  import.meta.env.VITE_API_BASE_URL ||
+  `${location.protocol}//${location.hostname}:8000`
 ).replace(/\/+$/, "");
 
 export const paths = [
@@ -10,12 +11,21 @@ export const paths = [
   "bugs",
 ];
 
-export async function request(path, method = "GET", data) {
+let csrf = "";
+export function setCsrf(token) {
+  csrf = token;
+}
+
+export async function request(path, method = "GET", data, token = csrf) {
   let response;
   try {
     response = await fetch(base + "/" + path, {
       method,
-      headers: data ? { "Content-Type": "application/json" } : {},
+      credentials: "include",
+      headers: {
+        ...(data ? { "Content-Type": "application/json" } : {}),
+        ...(method !== "GET" ? { "X-CSRF-Token": token } : {}),
+      },
       body: data ? JSON.stringify(data) : undefined,
       signal: AbortSignal.timeout(75000),
     });
@@ -33,12 +43,21 @@ export async function request(path, method = "GET", data) {
     return response.blob();
   }
   const result = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(
+  if (!response.ok) {
+    if (
+      response.status === 401 &&
+      !["auth/login", "auth/me"].includes(path) &&
+      token === csrf
+    )
+      window.dispatchEvent(new Event("session-ended"));
+    const error = new Error(
       typeof result?.detail === "string"
         ? result.detail
         : "Request failed (" + response.status + ").",
     );
+    error.status = response.status;
+    throw error;
+  }
   if (!result) throw new Error("Unexpected response from the API.");
   return result;
 }
@@ -49,7 +68,7 @@ export async function loadWorkspace() {
   return lists;
 }
 
-// The API exposes global lists. Scope each level through its parent.
+// Narrow the authorized lists to the selected project.
 export function scope(lists, project) {
   const result = [lists[0]];
   const keys = [

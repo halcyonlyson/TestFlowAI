@@ -91,3 +91,41 @@ Phạm vi kiểm thử An’s Pet còn giới hạn và chưa có kết quả th
 ## Tiếp theo
 
 G6 còn chờ phạm vi, môi trường được phép và 5 yêu cầu đã xác minh của An’s Pet. QA cần thực thi thủ công, ghi nhận kết quả quan sát, báo lỗi nếu có và đối chiếu Dashboard, Traceability cùng hai CSV trước khi chốt nghiệm thu.
+
+## V1 — Kế hoạch nâng cấp
+
+| Mốc | Phạm vi | Trạng thái |
+| --- | --- | --- |
+| V1.0 | Upgrade Preparation | Hoàn thành |
+| V1.1 | Authentication & RBAC | Hoàn thành |
+| V1.2 | Multi-user, Project Membership & Audit Log | Hoàn thành |
+| V1.3 | PostgreSQL & Database Migration | Chưa bắt đầu |
+| V1.4 | Automated API Testing | Chưa bắt đầu |
+| V1.5 | AI Duplicate Detection | Chưa bắt đầu |
+| V1.6 | Regression Impact Analysis | Chưa bắt đầu |
+| V1.7 | CI/CD, Security & Integration Testing | Chưa bắt đầu |
+| V1.8 | Portfolio & Release | Chưa bắt đầu |
+
+### V1.0 — Upgrade Preparation
+
+- Trước khi tạo nhánh, working tree sạch trên main. Đã xác minh origin là `https://github.com/halcyonlyson/TestFlowAI.git`. Nhánh main và tag v0.1.0 trên local và GitHub cùng trỏ tới `a8f64bc09da3c78667f4664c925a3ec5c247548a`. Đã tạo và chuyển sang nhánh local `develop/v1` từ commit này.
+- Baseline đạt 79/79 Pytest trên SQLite tạm, còn một cảnh báo Starlette TestClient về httpx. Vite production build thành công.
+- SPEC.md ghi phạm vi, vai trò dự kiến, thiết kế phiên đăng nhập và rủi ro khi thay đổi quyền, cơ sở dữ liệu, snapshot và báo cáo. Chưa triển khai tính năng, thay đổi dependency hay di chuyển dữ liệu. G6 của MVP vẫn chờ kiểm thử thực tế trên An’s Pet.
+- Tiếp theo ở V1.1, chốt ma trận quyền Admin, QA Lead và Tester, vòng đời phiên, CSRF và phương án nâng cấp schema an toàn cho SQLite hiện có.
+
+### V1.1 — Authentication & RBAC
+
+- Đã triển khai User, Session, bootstrap Admin tương tác, quản lý tài khoản, Argon2id, session phía máy chủ, thu hồi phiên, cookie HttpOnly, CSRF, Origin/CORS và giới hạn đăng nhập. React có AuthContext, màn hình đăng nhập, đăng xuất, Accounts và xử lý hết phiên.
+- Backend chỉ cho ADMIN truy cập tài khoản và nghiệp vụ, gồm AI, báo cáo, CSV. QA_LEAD và TESTER được đăng nhập, xem phiên của mình và đăng xuất. Chưa có quyền dự án trước V1.2.
+- Pytest đạt 98/98, gồm 79 kiểm thử MVP dùng phiên Admin và 19 kiểm thử mới. Đã kiểm tra quyền trực tiếp trên các thao tác API, thu hồi nhiều phiên, cấu hình cookie, giới hạn đăng nhập, khởi động lại và nâng cấp SQLite. Còn cảnh báo Starlette TestClient về httpx. Vite production build và pip check đạt.
+- Chrome headless chạy bản production với SQLite tạm. Đã đăng nhập, tải lại trang, tạo dự án, tạo tài khoản, đăng xuất, xác minh TESTER bị chặn, vô hiệu hóa tài khoản và kiểm tra giao diện khi mất cookie (401). Hết hạn phía máy chủ được kiểm tra bằng Pytest.
+- Đã so sánh từng dòng của 5 bảng MVP trên bản sao SQLite trong bộ nhớ trước và sau khi thêm users và sessions. Không sai khác, không lỗi khóa ngoại. Tệp runtime gốc giữ nguyên checksum. Khi dùng lần đầu, sao lưu SQLite rồi chạy bootstrap theo README.md.
+- Giới hạn còn lại gồm bộ đếm đăng nhập theo IP trong từng tiến trình, chưa kiểm tra triển khai HTTPS thực tế và chưa có phân quyền theo thành viên. Bước tiếp theo là V1.2 Multi-user, Project Membership & Audit Log.
+
+### V1.2 — Multi-user, Project Membership & Audit Log
+
+- Thêm membership nhiều dự án, phân quyền trên API và giao diện, Project Members, Audit Log và thông tin người duyệt, người thực thi. Quyền được kiểm tra theo dữ liệu cha, kể cả báo cáo, CSV và khi lưu kết quả sinh bằng AI.
+- Nhật ký ghi trong giao dịch nghiệp vụ, chỉ cho đọc qua API. QA Lead xem sự kiện nghiệp vụ dự án được gán. Tester không được xem nhật ký. Đã kiểm tra rollback khi ép ghi nhật ký thất bại và kiểm tra loại trừ giá trị nhạy cảm.
+- Pytest đạt 107/107 gồm 79 MVP, 19 V1.1 và 9 V1.2. Còn một cảnh báo Starlette TestClient. Vite production build thành công. Chrome headless với SQLite tạm và Mock AI xác minh hai dự án, ba tài khoản riêng, gán và gỡ quyền, bộ chọn dự án, tạo ca, duyệt, ghi kết quả, actor và lọc nhật ký.
+- Kiểm tra nâng cấp lặp lại trên bản sao MVP trong bộ nhớ và bản mô phỏng V1.1 có user và session. Các cột và dòng cũ khớp, kiểm tra toàn vẹn và khóa ngoại đạt, actor lịch sử vẫn null. Không thay đổi database runtime gốc.
+- Giới hạn hiện tại gồm nhật ký chỉ chống sửa qua ứng dụng, chưa phân trang, chưa thu hồi được dữ liệu đã tải và SQLite tuần tự hóa các giao dịch ghi. V1.3 dự kiến PostgreSQL và migration, chưa triển khai.

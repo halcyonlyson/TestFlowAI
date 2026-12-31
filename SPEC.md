@@ -1,4 +1,6 @@
-# Đặc tả MVP TestFlow AI
+# Đặc tả TestFlow AI
+
+## Mốc tham chiếu MVP v0.1.0
 
 Mục tiêu trong khoảng một ngày là demo quy trình quản lý kiểm thử thủ công cho An’s Pet, từ yêu cầu đến kết quả và lỗi có thể truy vết.
 
@@ -9,7 +11,7 @@ Mục tiêu trong khoảng một ngày là demo quy trình quản lý kiểm th�
 - Mock AI mặc định sinh dữ liệu xác định, chạy ngoại tuyến. Bộ tích hợp OpenAI API dùng cùng cấu trúc đầu ra và được kiểm thử bằng phản hồi giả lập. Không dùng khóa thật.
 - Pytest kiểm tra logic nội bộ với dữ liệu cô lập.
 
-Ngoài phạm vi có xác thực, RBAC, kiểm thử API tự động, phát hiện trùng lặp, phân tích tác động hồi quy và triển khai đám mây.
+Ngoài phạm vi MVP có xác thực, RBAC, kiểm thử API tự động, phát hiện trùng lặp, phân tích tác động hồi quy và triển khai đám mây.
 
 ## Quy trình và mô hình dữ liệu dự kiến
 
@@ -47,3 +49,69 @@ Phạm vi dự án theo liên kết hiện tại từ yêu cầu tới ca, lần
 | Blocked Rate | BLOCKED | PASS + FAIL + BLOCKED |
 
 API trả phần trăm làm tròn đến hai chữ số thập phân. Mẫu số bằng 0 trả null, giao diện hiển thị N/A. Mọi lỗi được tính một lần theo trạng thái hiện tại kể cả lỗi từ lịch sử. Open Bugs gồm OPEN, IN_PROGRESS và REOPENED.
+
+## Kế hoạch nâng cấp V1
+
+V1.0 chuẩn bị nâng cấp từ tag `v0.1.0` trên nhánh `develop/v1`. V1.1 triển khai xác thực và phân quyền cấp hệ thống. V1.2 bổ sung thành viên dự án và nhật ký. Các mục từ V1.3 vẫn thuộc kế hoạch.
+
+| Mốc | Phạm vi | Điều kiện nghiệm thu dự kiến |
+| --- | --- | --- |
+| V1.1 | Authentication & RBAC | Đăng nhập, đăng xuất, hết hạn phiên và kiểm tra quyền trên API. Kiểm thử cả truy cập được phép và bị từ chối theo vai trò. |
+| V1.2 | Multi-user, Project Membership & Audit Log | Giới hạn truy cập theo thành viên dự án. Ghi người thực hiện, thời điểm, thao tác và đối tượng. Kiểm tra truy cập chéo dự án, kể cả báo cáo và CSV. |
+| V1.3 | PostgreSQL & Database Migration | Chạy thử di chuyển trên bản sao, đối soát dữ liệu và kiểm tra khôi phục trước khi chuyển hệ quản trị. |
+| V1.4 | Automated API Testing | Chạy kiểm thử API trong phạm vi được phép, ghi nhận kết quả và liên kết ca kiểm thử. Giữ nguyên luồng thực thi thủ công. |
+| V1.5 | AI Duplicate Detection | Gợi ý ca có khả năng trùng trong dự án được phép truy cập. QA quyết định xử lý, không tự xóa hay gộp. |
+| V1.6 | Regression Impact Analysis | Từ thay đổi yêu cầu, chỉ ra ca liên quan và lý do đề xuất chạy lại. Không làm thay đổi snapshot hoặc trạng thái duyệt. |
+| V1.7 | CI/CD, Security & Integration Testing | Tự động kiểm tra build, hồi quy, phân quyền, cách ly dự án và migration trên môi trường kiểm thử. Không đưa secrets vào log hoặc artifact. |
+| V1.8 | Portfolio & Release | Đối chiếu tiêu chí V1, cập nhật hướng dẫn, ảnh và kết quả đã xác minh. Ghi rõ giới hạn, cách nâng cấp và khôi phục trước khi phát hành. |
+
+### V1.1 — Xác thực và phân quyền hệ thống
+
+| Thao tác | ADMIN | QA_LEAD | TESTER |
+| --- | --- | --- | --- |
+| Xem phiên của mình, đăng xuất | Có | Có | Có |
+| Quản lý tài khoản | Có | Không | Không |
+| Dữ liệu dự án, duyệt ca, AI, thực thi và lỗi | Có | Không | Không |
+| Dashboard, ma trận và CSV | Có | Không | Không |
+
+- Health, tài liệu API, lấy CSRF trước đăng nhập và đăng nhập là công khai. FastAPI bảo vệ các router nghiệp vụ và quản trị. Trả 401 khi thiếu phiên hợp lệ, 403 khi thiếu quyền hoặc sai Origin/CSRF. V1.1 không cấp quyền dự án mặc định cho QA_LEAD và TESTER. Quyền theo dự án chờ V1.2.
+- `users` chứa ID, username duy nhất viết thường, password_hash Argon2id, role và is_active. Chỉ trả ID, username, role và is_active. Bootstrap tương tác chỉ tạo Admin đầu tiên khi bảng rỗng. Không cho Admin tự hạ quyền hoặc tự vô hiệu hóa.
+- `sessions` chứa token_hash SHA-256, user_id và expires_at theo giây Unix. Mỗi lần đăng nhập tạo token ngẫu nhiên 256 bit và thay phiên cũ của trình duyệt. Mặc định hết hạn tuyệt đối sau 8 giờ. Logout xóa phiên hiện tại. Thay đổi quyền, trạng thái hoặc đặt lại mật khẩu thu hồi mọi phiên của tài khoản trong cùng giao dịch.
+- `GET /auth/csrf` phát challenge cookie 10 phút và CSRF token cho `POST /auth/login`. Đăng nhập và `GET /auth/me` trả CSRF token gắn với phiên. React giữ token CSRF trong bộ nhớ. Mọi thao tác ghi cần Origin trong danh sách cho phép và X-CSRF-Token hợp lệ. `POST /auth/logout` thu hồi phiên và xóa cookie.
+- Cookie HttpOnly, SameSite=Strict, Path=/, không chỉ định Domain. Chế độ production bắt buộc cấu hình origin HTTPS và bật Secure với tiền tố `__Host-`. Không sử dụng wildcard CORS. Bộ giới hạn trong từng tiến trình cho phép 5 lần thử mỗi IP trong 60 giây, trả 429 khi vượt ngưỡng và xóa bộ đếm khi thành công. Sai mật khẩu, tài khoản không tồn tại và bị khóa trả cùng thông báo.
+- `GET /users`, `POST /users` và `PATCH /users/{id}` dành cho ADMIN. Thay đổi schema chỉ tạo bảng mới còn thiếu, không chỉnh sửa bảng MVP. V1.1 chưa có đăng ký công khai, quên mật khẩu, MFA, OAuth, quản lý thành viên hoặc audit log.
+
+### V1.2 — Phân quyền theo dự án và nhật ký
+
+Ma trận này thay thế giới hạn tạm thời của V1.1. Vai trò vẫn thuộc tài khoản. Bảng `project_memberships` liên kết User và Project qua khóa ngoại, cặp project_id và user_id duy nhất, có thời điểm tạo và cập nhật UTC. Một người có thể thuộc nhiều dự án. ADMIN có quyền toàn cục và không cần membership.
+
+| Thao tác | ADMIN | QA_LEAD | TESTER |
+| --- | --- | --- | --- |
+| Quản lý tài khoản, membership, tạo và xóa Project | Có | Không | Không |
+| Xem Project, Requirement, ca, lịch sử, lỗi và báo cáo, tải CSV | Mọi dự án | Được gán | Được gán |
+| Sửa Project, quản lý Requirement | Mọi dự án | Được gán | Không |
+| Tạo, sửa, sinh ca và thực thi ca APPROVED | Mọi dự án | Được gán | Được gán |
+| Duyệt, từ chối và xóa ca | Mọi dự án | Được gán | Không |
+| Tạo và cập nhật lỗi, chuyển trạng thái hợp lệ trừ CLOSED | Mọi dự án | Được gán | Được gán |
+| Đóng hoặc xóa lỗi | Mọi dự án | Được gán | Không |
+| Xem nhật ký | Toàn bộ | Nghiệp vụ dự án được gán | Không |
+
+- GET và POST `/projects/{key}/members`, DELETE `/projects/{key}/members/{user_id}` chỉ dành cho Admin. Không cấp role qua membership. Gỡ membership có hiệu lực từ yêu cầu tiếp theo, giữ nguyên tài khoản và lịch sử. Vô hiệu hóa tài khoản thu hồi phiên nhưng giữ membership.
+- Backend lọc danh sách và tra ngược Bug → Execution → Test Case → Requirement → Project. Kiểm tra cả nguồn và đích trước khi đổi liên kết. Không chuyển ca hoặc lỗi sang dự án khác. Chỉ Admin có thể chuyển yêu cầu chưa có ca giữa hai dự án theo hợp đồng MVP. Nếu không có membership, người dùng ngoài Admin nhận 403 cho nghiệp vụ. ID ngoài phạm vi trả 404 khi tra cứu.
+- Giao dịch ghi SQLite kiểm tra phiên và quyền dưới khóa ghi. Khi chờ AI, dịch vụ nhả khóa, sau đó kiểm tra lại phiên, membership và yêu cầu trước khi lưu. Không cấp quyền dựa trên bộ chọn dự án hoặc project_id gửi kèm bản ghi con.
+- `GET /audit-logs` lọc theo project_id, actor_id, resource_type, resource_id và action. QA Lead chỉ thấy sự kiện Project, Requirement, Test Case, Execution và Bug thuộc phạm vi hiện tại. Chỉ Admin thấy sự kiện tài khoản và membership. Không có API sửa hoặc xóa nhật ký.
+- Bảng `audit_logs` lưu actor_id, action, resource_type, resource_id, project_id nếu có, timestamp và metadata. Bootstrap ban đầu không có người đăng nhập. Chỉ ghi tên trường thay đổi cùng giá trị được phép như ID liên kết, vai trò, trạng thái và ưu tiên. Không ghi văn bản nghiệp vụ, bí mật hoặc giá trị xác thực. Giao dịch thất bại khi ghi nhật ký phải hoàn tác thay đổi tương ứng.
+- Khởi động bổ sung khóa ngoại nullable reviewed_by_id trên test_cases và executed_by_id trên executions nếu chưa có. Dòng cũ để null. Khi sửa nội dung ca, xóa người duyệt hiện tại và giữ sự kiện duyệt trước trong nhật ký. Snapshot mới có người duyệt tại thời điểm chạy. Các trường actor không tham gia so khớp nội dung cho KPI.
+
+### Rủi ro tương thích và bảo toàn MVP
+
+| Thành phần hiện tại | Rủi ro và hướng xử lý |
+| --- | --- |
+| React tải danh sách được phép rồi lọc theo dự án | Backend giới hạn phạm vi trên từng yêu cầu. Dữ liệu người dùng đã xem hoặc tải xuống trước khi bị gỡ quyền không thể thu hồi từ xa. |
+| API client và CORS local | React gửi cookie liên nguồn với credentials. Vite và API cần cùng hostname khi dùng cấu hình local. Tránh trộn localhost với 127.0.0.1 do SameSite=Strict. |
+| SQLAlchemy tạo bảng khi khởi động | Việc tạo bảng mới không cập nhật cấu trúc bảng cũ. Từ thay đổi schema đầu tiên của V1.1, chuẩn bị nâng cấp có phiên bản trên SQLite. Xác định cách gán chủ sở hữu dữ liệu cũ trước khi giới hạn thành viên, không gán tác giả giả cho lịch sử. |
+| SQLite và xử lý đồng thời | PRAGMA và BEGIN IMMEDIATE cần cách thay thế khi chuyển PostgreSQL. Kiểm tra khóa ngoại, version của ca và lỗi, tính nhất quán khi duyệt, sửa và chạy đồng thời. |
+| Snapshot JSON, thời gian UTC và báo cáo | Tách thông tin người dùng, audit và nguồn thực thi khỏi trường nội dung dùng so khớp snapshot. Kiểm tra thứ tự bước, timestamp, ID và kết quả tính KPI trên cùng bộ dữ liệu trước và sau chuyển đổi. |
+| Provider và kiểm thử | Giữ Mock mặc định và kiểm tra phản hồi bằng Pydantic. Tách gợi ý trùng lặp khỏi thao tác sinh ca. Duy trì kiểm thử ngoại tuyến và bổ sung fixture theo quyền khi bảo vệ API. |
+
+Trước khi thay đổi dữ liệu, tạo bản sao lưu nhất quán và thử khôi phục trên môi trường riêng. Không reset, xóa hoặc ghi đè SQLite runtime của MVP. Khi di chuyển, đối chiếu số bản ghi từng bảng, ID, liên kết, lịch sử thực thi, lỗi và báo cáo. Chỉ chuyển sang đích đã kiểm chứng. Nếu đối soát không đạt, giữ nguồn cũ và dùng quy trình khôi phục đã thử.

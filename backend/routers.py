@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import case_service, execution_service, services
+from .access import scoped
 from .models import Bug, Execution
 from .schemas import BugInput, BugOutput, ExecutionInput, ExecutionOutput, StatusChange
 from .models import TestCase
@@ -18,7 +19,6 @@ DB = Annotated[Session, Depends(get_session)]
 Key = Annotated[int, Path(gt=0, le=2**63 - 1)]
 
 
-@router.get("/health")
 def health(db: DB):
     db.scalar(select(1))
     return {"status": "ok"}
@@ -26,7 +26,7 @@ def health(db: DB):
 
 @router.get("/projects")
 def projects(db: DB) -> list[ProjectOutput]:
-    return db.scalars(select(Project).order_by(Project.id)).all()
+    return db.scalars(scoped(db, Project).order_by(Project.id)).all()
 
 
 @router.get("/requirements")

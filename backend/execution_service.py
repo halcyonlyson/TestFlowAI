@@ -1,5 +1,5 @@
 from fastapi import HTTPException
-from sqlalchemy import select, text
+from .access import require, same_project, scoped
 
 from .models import Bug, Execution, TestCase
 from .schemas import CaseOutput
@@ -16,20 +16,18 @@ TRANSITIONS = {
 
 
 def record(db, data):
-    # Serialize the approval check and snapshot with concurrent SQLite edits.
-    db.execute(text("BEGIN IMMEDIATE"))
     case = find(db, TestCase, data.test_case_id)
     if case.review_status != "APPROVED":
         raise HTTPException(409, "Only approved test cases can be executed")
     snapshot = CaseOutput.model_validate(case).model_dump(mode="json")
-    row = Execution(**data.model_dump(), snapshot=snapshot)
+    row = Execution(**data.model_dump(), snapshot=snapshot, executed_by_id=db.info["actor"].id)
     db.add(row)
     commit(db)
     return row
 
 
 def history(db, test_case_id):
-    query = select(Execution).order_by(Execution.id.desc())
+    query = scoped(db, Execution).order_by(Execution.id.desc())
     if test_case_id is not None:
         find(db, TestCase, test_case_id)
         query = query.where(Execution.test_case_id == test_case_id)
@@ -37,7 +35,7 @@ def history(db, test_case_id):
 
 
 def list_bugs(db, execution_id):
-    query = select(Bug).order_by(Bug.id)
+    query = scoped(db, Bug).order_by(Bug.id)
     if execution_id is not None:
         find(db, Execution, execution_id)
         query = query.where(Bug.execution_id == execution_id)
@@ -47,6 +45,8 @@ def list_bugs(db, execution_id):
 def save_bug(db, data, key=None):
     bug = Bug() if key is None else find(db, Bug, key)
     execution = find(db, Execution, data.execution_id)
+    if key is not None:
+        same_project(db, bug, execution)
     if execution.result != "FAIL":
         raise HTTPException(409, "Bugs require a failed execution")
     for name, value in data.model_dump().items():
@@ -57,6 +57,8 @@ def save_bug(db, data, key=None):
 
 
 def change_status(db, key, status):
+    if status == "CLOSED":
+        require(db, "ADMIN", "QA_LEAD")
     bug = find(db, Bug, key)
     if status not in TRANSITIONS[bug.status]:
         raise HTTPException(409, f"Invalid transition from {bug.status} to {status}")

@@ -1,5 +1,5 @@
 import pytest
-from fastapi.testclient import TestClient
+from tests.support import admin_client
 from sqlalchemy.exc import IntegrityError
 
 from backend.main import create_app
@@ -8,7 +8,7 @@ from backend.models import Requirement
 
 @pytest.fixture
 def client(tmp_path):
-    with TestClient(create_app(tmp_path / "test.sqlite3")) as api:
+    with admin_client(create_app(tmp_path / "test.sqlite3")) as api:
         yield api
 
 
@@ -84,9 +84,11 @@ def test_integrity(client):
 
 def test_restart(tmp_path):
     path = tmp_path / "persist.sqlite3"
-    with TestClient(create_app(path)) as api:
+    import secrets
+    password = secrets.token_urlsafe(24)
+    with admin_client(create_app(path), password) as api:
         api.post("/projects", json={"name": "An’s Pet"})
         api.post("/requirements", json={"project_id": 1, "title": "Demo"})
-    with TestClient(create_app(path)) as api:
+    with admin_client(create_app(path), password) as api:
         assert api.get("/projects/1").json()["name"] == "An’s Pet"
         assert api.get("/requirements/1").json()["title"] == "Demo"

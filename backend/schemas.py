@@ -49,6 +49,8 @@ class CaseOutput(CaseInput):
     id: int
     source: Literal["MANUAL", "AI"]
     review_status: Literal["DRAFT", "APPROVED", "REJECTED"]
+    reviewed_by_id: int | None = None
+    reviewed_by: str | None = None
 
 
 class GenerateRequest(BaseModel):
@@ -78,6 +80,8 @@ class ExecutionOutput(ExecutionInput):
     id: int
     executed_at: datetime
     snapshot: CaseOutput
+    executed_by_id: int | None = None
+    executed_by: str | None = None
 
 
 class BugInput(Payload):

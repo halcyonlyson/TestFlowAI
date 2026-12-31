@@ -1,7 +1,7 @@
 from datetime import datetime
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.support import admin_client
 
 from backend.main import create_app
 
@@ -21,7 +21,7 @@ BUG = {
 
 @pytest.fixture
 def draft(tmp_path):
-    with TestClient(create_app(tmp_path / "history.sqlite3")) as api:
+    with admin_client(create_app(tmp_path / "history.sqlite3")) as api:
         api.post("/projects", json={"name": "An’s Pet"})
         api.post("/requirements", json={"project_id": 1, "title": "Demo"})
         assert api.post("/test-cases", json=CASE).status_code == 201

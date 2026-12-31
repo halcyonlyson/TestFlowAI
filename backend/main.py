@@ -1,14 +1,14 @@
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from .database import Base, make_engine
-from .routers import router
+from . import auth, workspace
+from .routers import health, router
 from .reports import router as reports_router
 
 
@@ -24,12 +24,13 @@ def create_app(path=None):
             engine.dispose()
 
     app = FastAPI(title="TestFlow AI", lifespan=lifespan)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Content-Type"],
-    )
+    auth.configure(app)
+
+    @app.middleware("http")
+    async def private_responses(request, call_next):
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
@@ -41,8 +42,11 @@ def create_app(path=None):
     async def database_error(request, exc):
         return JSONResponse({"detail": "Database error"}, status_code=500)
 
-    app.include_router(router)
-    app.include_router(reports_router)
+    app.get("/health")(health)
+    app.include_router(auth.router)
+    app.include_router(auth.accounts, dependencies=[Depends(auth.require_admin)])
+    for protected in (router, reports_router, workspace.router):
+        app.include_router(protected, dependencies=[Depends(auth.workspace_access)])
     return app
 
 

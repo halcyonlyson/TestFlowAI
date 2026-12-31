@@ -1,0 +1,70 @@
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at top left, #25457a, #101e36 68%);
+  padding: 18px;
+}
+.auth-card {
+  width: min(100%, 420px);
+  min-width: 0;
+  padding: clamp(20px, 5vw, 38px);
+  box-shadow: 0 20px 70px #09193255;
+}
+.auth-card .brand {
+  height: auto;
+  padding: 0;
+  margin-bottom: 36px;
+}
+.auth-card .brand span {
+  color: white;
+}
+.auth-card .brand b {
+  color: #275fe5;
+}
+.auth-card p {
+  margin-top: 10px;
+}
+.auth-card fieldset {
+  padding: 22px 0 14px;
+}
+.auth-card input {
+  min-height: 44px;
+}
+.auth-card button {
+  min-height: 44px;
+  margin-top: 8px;
+}
+.auth-card .error {
+  margin: 0;
+}
+.account-menu {
+  margin-top: 24px;
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #ced8ea;
+  padding-top: 18px;
+}
+.account-menu > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+aside .account-menu {
+  margin-top: auto;
+  padding: 16px 10px 22px;
+  border-color: #334766;
+}
+aside .account-menu small,
+aside .account-menu p {
+  color: #c0ccdf;
+}
+aside .account-menu button {
+  background: #213657;
+  color: white;
+  border-color: #435b80;
+}
+aside .account-menu button:hover {
+  background: #29436c;
+}

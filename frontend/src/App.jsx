@@ -17,7 +17,6 @@ import {
   ArrowLeft,
   Check,
   FolderOpen,
-  Monitor,
   ChevronDown,
 } from "lucide-react";
 import { paths, loadWorkspace, scope, request } from "./api";
@@ -38,12 +37,24 @@ import {
 import Editor from "./Editor";
 
 import Reports from "./Reports";
-import { LayoutDashboard, Network } from "lucide-react";
+import {
+  LayoutDashboard,
+  Network,
+  Users,
+  UserRoundPlus,
+  History,
+} from "lucide-react";
+import { AccountMenu, useAuth } from "./Auth";
+import { ProjectMembers, AuditLog } from "./WorkspaceAccess";
+import Accounts from "./Accounts";
 
 const pages = ["Projects", "Requirements", "Test Cases", "Executions", "Bugs"];
 const reports = {
   dashboard: ["Dashboard", LayoutDashboard],
   traceability: ["Traceability", Network],
+  accounts: ["Accounts", Users],
+  members: ["Project Members", UserRoundPlus],
+  audit: ["Audit Log", History],
 };
 const icons = [FolderKanban, FileText, ListChecks, PlayCircle, Bug];
 const parents = [
@@ -123,12 +134,23 @@ function Fields({ row }) {
 }
 
 export default function App() {
+  const { user } = useAuth();
+  const admin = user.role === "ADMIN";
+  const manage = admin || user.role === "QA_LEAD";
+  const allowed = (slug) =>
+    slug === "accounts" || slug === "members"
+      ? admin
+      : slug === "audit"
+        ? manage
+        : true;
   const [hash, setHash] = useState(location.hash);
   const [, path, key] = hash.split("/");
   const report = Object.hasOwn(reports, path) ? reports[path] : null;
   const i = Math.max(0, paths.indexOf(path));
   const [selected, select] = useState(Number(localStorage.getItem("project")));
   const [data, setData] = useState([[], [], [], [], []]);
+  const projectIds = useRef("");
+  const refreshId = useRef(0);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(false);
@@ -150,14 +172,21 @@ export default function App() {
     reset();
   }
   async function refresh() {
+    const id = ++refreshId.current;
     setLoading(true);
     setFailure("");
     try {
-      setData(await loadWorkspace());
+      const next = await loadWorkspace();
+      if (id !== refreshId.current) return;
+      projectIds.current = next[0].map((p) => p.id).join();
+      setData(next);
     } catch (e) {
+      if (id !== refreshId.current) return;
+      projectIds.current = "";
+      setData([[], [], [], [], []]);
       setFailure(e.message);
     } finally {
-      setLoading(false);
+      if (id === refreshId.current) setLoading(false);
     }
   }
   useEffect(() => {
@@ -165,10 +194,26 @@ export default function App() {
     function changed() {
       setHash(location.hash);
       reset();
+      if (!admin && !lock.current) refresh();
       window.scrollTo(0, 0);
     }
+    async function checkMemberships() {
+      if (admin || lock.current) return;
+      try {
+        const projects = await request("projects");
+        if (projectIds.current === projects.map((p) => p.id).join()) return;
+      } catch {
+        // Reload through the normal error and session handling path.
+      }
+      show(null);
+      refresh();
+    }
     window.addEventListener("hashchange", changed);
-    return () => window.removeEventListener("hashchange", changed);
+    window.addEventListener("focus", checkMemberships);
+    return () => {
+      window.removeEventListener("hashchange", changed);
+      window.removeEventListener("focus", checkMemberships);
+    };
   }, []);
   useEffect(() => {
     if (notice) {
@@ -253,7 +298,7 @@ export default function App() {
             Execute
           </button>
         )}
-        {detail && i === 2 && r.review_status === "DRAFT" && (
+        {manage && detail && i === 2 && r.review_status === "DRAFT" && (
           <>
             <button className="primary" onClick={() => open(i, "approve", r)}>
               <Check />
@@ -262,7 +307,7 @@ export default function App() {
             <button onClick={() => open(i, "reject", r)}>Reject</button>
           </>
         )}
-        {!detail && i === 2 && r.review_status === "DRAFT" && (
+        {manage && !detail && i === 2 && r.review_status === "DRAFT" && (
           <button onClick={() => go(i, r.id)}>Review</button>
         )}
         {i === 3 && r.result === "FAIL" && (
@@ -277,7 +322,7 @@ export default function App() {
         {i === 4 && (
           <button onClick={() => open(4, "status", r)}>Update status</button>
         )}
-        {i !== 3 && (
+        {i !== 3 && (manage || i === 2 || i === 4) && (
           <>
             <button
               aria-label="Edit"
@@ -287,13 +332,15 @@ export default function App() {
               <Pencil />
               {detail && "Edit"}
             </button>
-            <button
-              aria-label="Delete"
-              title="Delete"
-              onClick={() => open(i, "delete", r)}
-            >
-              <Trash2 />
-            </button>
+            {manage && (i !== 0 || admin) && (
+              <button
+                aria-label="Delete"
+                title="Delete"
+                onClick={() => open(i, "delete", r)}
+              >
+                <Trash2 />
+              </button>
+            )}
           </>
         )}
       </div>
@@ -333,8 +380,8 @@ export default function App() {
     return [first, ...middle, tools(r)];
   }
   const canAdd = [
-    true,
-    !!project,
+    admin,
+    manage && !!project,
     !!lists[1].length,
     lists[2].some((x) => x.review_status === "APPROVED"),
     lists[3].some((x) => x.result === "FAIL"),
@@ -352,7 +399,9 @@ export default function App() {
   function list() {
     const missing = [
       "",
-      "Create a project first.",
+      manage
+        ? "Create a project first."
+        : "Ask your QA lead to add a requirement.",
       "Add a requirement before creating test cases.",
       "Approve a test case before recording an execution.",
       "Only failed executions can be linked to a bug.",
@@ -535,17 +584,19 @@ export default function App() {
         </div>
         <div className="navlabel">Workspace</div>
         <nav>
-          {Object.entries(reports).map(([slug, [name, Glyph]]) => (
-            <a
-              key={slug}
-              href={"#/" + slug}
-              aria-current={path === slug ? "page" : undefined}
-              onClick={reset}
-            >
-              <Glyph />
-              {name}
-            </a>
-          ))}
+          {Object.entries(reports)
+            .filter(([slug]) => allowed(slug))
+            .map(([slug, [name, Glyph]]) => (
+              <a
+                key={slug}
+                href={"#/" + slug}
+                aria-current={path === slug ? "page" : undefined}
+                onClick={reset}
+              >
+                <Glyph />
+                {name}
+              </a>
+            ))}
           {pages.map((name, n) => {
             const Glyph = icons[n];
             return (
@@ -561,10 +612,7 @@ export default function App() {
             );
           })}
         </nav>
-        <div className="local">
-          <Monitor />
-          Local workspace
-        </div>
+        <AccountMenu />
       </aside>
       <div className="workspace">
         <header className="top">
@@ -615,6 +663,14 @@ export default function App() {
             <Loading />
           ) : failure ? (
             <ErrorBox message={failure} retry={refresh} />
+          ) : !allowed(path) ? (
+            <ErrorBox message="Your role does not allow access to this page." />
+          ) : path === "members" ? (
+            <ProjectMembers key={project?.id} project={project} />
+          ) : path === "audit" ? (
+            <AuditLog key={project?.id} project={project} admin={admin} />
+          ) : path === "accounts" ? (
+            <Accounts />
           ) : report ? (
             <Reports key={path + project?.id} page={path} project={project} />
           ) : key ? (

@@ -10,6 +10,7 @@ import {
   code,
 } from "./ui";
 import { paths } from "./api";
+import { useAuth } from "./Auth";
 
 const titles = {
   generate: "Generate test cases",
@@ -35,6 +36,7 @@ export default function Editor({
 }) {
   const { type: i, row: r = {}, action, parent } = dialog;
   const editing = action === "edit";
+  const { user } = useAuth();
   const title = titles[action] || label(action) + " " + names[i].toLowerCase();
   const [validation, setValidation] = useState("");
   const [execution, setExecution] = useState(
@@ -122,7 +124,14 @@ export default function Editor({
         </p>
       );
     if (action === "status")
-      return field("status", "New status", transitions[r.status], "");
+      return field(
+        "status",
+        "New status",
+        transitions[r.status].filter(
+          (status) => user.role !== "TESTER" || status !== "CLOSED",
+        ),
+        "",
+      );
     if (action === "generate")
       return (
         <>

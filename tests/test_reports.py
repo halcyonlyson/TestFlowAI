@@ -2,7 +2,7 @@ import csv
 import io
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.support import admin_client
 
 from backend.main import create_app
 from backend.reports import safe_cell
@@ -22,7 +22,7 @@ def post(api, path, **data):
 
 @pytest.fixture
 def api(tmp_path):
-    with TestClient(create_app(tmp_path / "reports.sqlite3")) as client:
+    with admin_client(create_app(tmp_path / "reports.sqlite3")) as client:
         post(client, "projects", name="One")
         post(client, "projects", name="Two")
         yield client

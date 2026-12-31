@@ -1,9 +1,28 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, UniqueConstraint, event
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint("role IN ('ADMIN','QA_LEAD','TESTER')"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(unique=True)
+    password_hash: Mapped[str]
+    role: Mapped[str]
+    is_active: Mapped[bool] = mapped_column(default=True)
+
+
+class Session(Base):
+    __tablename__ = "sessions"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    expires_at: Mapped[int] = mapped_column(index=True)
 
 
 class Project(Base):
@@ -37,12 +56,52 @@ class TestCase(Base):
     test_type: Mapped[str]
     source: Mapped[str]
     review_status: Mapped[str] = mapped_column(default="DRAFT")
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewer: Mapped[User | None] = relationship(lazy="joined")
+
+    @property
+    def reviewed_by(self):
+        return self.reviewer.username if self.reviewer else None
+
     version: Mapped[int] = mapped_column()
     __mapper_args__ = {"version_id_col": version}
 
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+class ProjectMembership(Base):
+    __tablename__ = "project_memberships"
+    __table_args__ = (UniqueConstraint("project_id", "user_id"), {"sqlite_autoincrement": True})
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    project: Mapped[Project] = relationship()
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[str] = mapped_column(default=utc_now)
+    updated_at: Mapped[str] = mapped_column(default=utc_now, onupdate=utc_now)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    actor: Mapped[User | None] = relationship(lazy="joined")
+    action: Mapped[str]
+    resource_type: Mapped[str]
+    resource_id: Mapped[int]
+    # Historical identifiers must survive removal of their resource.
+    project_id: Mapped[int | None] = mapped_column(index=True)
+    timestamp: Mapped[str] = mapped_column(default=utc_now)
+    changes: Mapped[dict] = mapped_column(JSON)
+
+
+@event.listens_for(AuditLog, "before_update")
+@event.listens_for(AuditLog, "before_delete")
+def immutable_audit(*_):
+    raise ValueError("Audit events are append-only")
 
 
 class Execution(Base):
@@ -56,6 +115,12 @@ class Execution(Base):
     notes: Mapped[str]
     executed_at: Mapped[str] = mapped_column(default=utc_now)
     snapshot: Mapped[dict] = mapped_column(JSON)
+    executed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    executor: Mapped[User | None] = relationship(lazy="joined")
+
+    @property
+    def executed_by(self):
+        return self.executor.username if self.executor else None
 
 
 class Bug(Base):

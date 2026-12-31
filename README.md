@@ -1,6 +1,6 @@
 # TestFlow AI
 
-**v0.1.0 · Release-ready local MVP.** This build is ready for a portfolio demo on a trusted machine. It is not production-ready. Real-world testing of An’s Pet remains limited, and the live OpenAI API has not been verified.
+**Development branch · V1.2 project membership and audit history.** The original local MVP remains available at tag `v0.1.0`. This version is not production-ready. Real-world testing of An’s Pet remains limited, and the live OpenAI API has not been verified.
 
 **A local test management workspace for turning requirements into reviewed test cases, manual results and traceable defects.**
 
@@ -10,7 +10,7 @@ When test cases live in spreadsheets and defects live elsewhere, a passing resul
 
 ![Project dashboard with coverage, current outcomes and defect breakdowns](docs/screenshots/dashboard.png)
 
-*Chrome capture of the production build. All screenshots use synthetic Sample Store data in a temporary SQLite database. These figures illustrate the reports and do not describe An’s Pet or the automated test suite.*
+*The screenshots show the v0.1.0 production build with synthetic Sample Store data. V1.1 adds sign-in and account management. The figures illustrate the reports and do not describe An’s Pet or the automated test suite.*
 
 ## Quick start
 
@@ -18,13 +18,16 @@ Tested on Windows with Python 3.13.5, Node.js 22.18.0 and npm 10.9.3. Install de
 
 **Terminal 1 — FastAPI**
 
+For an upgrade, stop the previous server and back up SQLite first. Keep the existing `DATABASE_PATH`. Startup creates missing account, session, membership and audit tables and adds nullable actor references to cases and executions. Historical records without an actor remain unattributed. Existing V1.1 installations should skip bootstrap and sign in with the current admin account.
+
 ```powershell
 python -m venv backend/.venv
 backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+backend/.venv/Scripts/python.exe -m backend.bootstrap
 backend/.venv/Scripts/python.exe -m uvicorn backend.main:app --reload
 ```
 
-Startup creates the SQLite tables automatically. Check [API health](http://127.0.0.1:8000/health) or open the [interactive API reference](http://127.0.0.1:8000/docs).
+Run bootstrap only once per database in an interactive terminal. It prompts for the first admin username and a hidden password twice, and refuses to run if any user exists. Usernames are case-insensitive, 3–64 characters, start with a letter or digit and allow ASCII letters, digits, dots, underscores and hyphens. Passwords must be 12–128 characters. Never pass credentials as command arguments. [API health](http://127.0.0.1:8000/health) and the [API reference](http://127.0.0.1:8000/docs) remain public. Business operations require authentication even when called from the API reference.
 
 **Terminal 2 — React**
 
@@ -34,7 +37,52 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Open [TestFlow AI](http://localhost:5173). A fresh database starts empty. On later runs, start Uvicorn from the root and run `npm.cmd run dev` from `frontend/`.
+Open [TestFlow AI](http://localhost:5173) and sign in with the bootstrap account. Use the same hostname for UI and API. The default frontend uses the browser hostname on port 8000. Avoid mixing localhost and 127.0.0.1, including in existing `frontend/.env.local` overrides. On later runs, start Uvicorn from the root and run `npm.cmd run dev` from `frontend/`.
+
+## Accounts and access
+
+Administrators use **Accounts** to create users, change roles, reset passwords or disable accounts. An admin cannot disable or demote their own account. Password, role and active status changes revoke the affected user's sessions. Sign out revokes the current session.
+
+| Operation | ADMIN | QA_LEAD | TESTER |
+| --- | --- | --- | --- |
+| View own session and sign out | Yes | Yes | Yes |
+| List, create and update accounts | Yes | No | No |
+| Create or delete projects, manage members | Yes | No | No |
+| View projects and requirements | All | Assigned | Assigned |
+| Edit project details and manage requirements | All | Assigned | No |
+| Create, edit or generate cases and record approved runs | All | Assigned | Assigned |
+| Approve, reject or delete cases | All | Assigned | No |
+| View, create or update bugs, including reopening | All | Assigned | Assigned |
+| Close or delete bugs | All | Assigned | No |
+| Dashboard, traceability and CSV | All | Assigned | Assigned |
+| Audit log | All events | Assigned project business events | No |
+
+### Assigning projects
+
+1. As an admin, create a QA Lead or Tester under **Accounts**. Choose a project in the header, open **Project Members**, select an active account and choose **Add member**. Repeat for other projects. The role is global and cannot be specified by a membership request.
+2. Sign in as that user in a separate browser profile. The selector lists only assigned projects. Users without any assignment can still sign out. After a new grant they can choose **Retry**.
+3. Choose **Remove** to revoke access. FastAPI rechecks membership on every project request, including downloads, and before saving generated drafts. Removal preserves the account, sessions and historical work. Disabling an account revokes sessions and preserves memberships, so review assignments before reactivation.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /projects/{key}/members` | List explicit members of one project |
+| `POST /projects/{key}/members` | Add a member with a JSON body such as `{"user_id": 4}` |
+| `DELETE /projects/{key}/members/{user_id}` | Remove the user from that project |
+| `GET /audit-logs` | Filter by `project_id`, `actor_id`, `resource_type`, `resource_id` or `action` |
+
+Open **Audit Log** to filter activity by actor, resource and action. Admins can switch from all activity to one project. QA leads see business activity for the selected assigned project. Account and membership activity stays admin-only. No API edits or deletes audit entries. The log records actor, action, resource, project where applicable, UTC time and limited change metadata. It omits free text, credential values and session data. The initial bootstrap event has no logged-in actor.
+
+New case reviews and executions include the responsible username and ID. Changing case content clears the current reviewer. Earlier audit entries and execution snapshots remain intact. Events and business writes commit together. SQLite administrators can still modify the underlying file, so the log is not tamper-proof.
+
+Missing or revoked sessions return 401. Forbidden operations, missing assignments and failed CSRF or Origin checks return 403. Inaccessible resource IDs may return 404. Previously displayed or downloaded data cannot be recalled.
+
+### Session API
+
+1. Request `GET /auth/csrf` with cookies enabled. Retain the challenge cookie and use the response's `csrf_token` as the `X-CSRF-Token` header on `POST /auth/login` with a JSON username and password.
+2. Login issues a new HttpOnly session cookie and returns the public user, absolute expiry in Unix seconds and a session-bound CSRF token. Use `GET /auth/me` to restore this state after reload. Send cookies on every request. All writes require an allowed `Origin` and the current CSRF header. React keeps the CSRF token in memory.
+3. Account endpoints are `GET /users`, `POST /users` (username, password, role) and `PATCH /users/{id}` (role, is_active or password). Send `POST /auth/logout` to revoke the current session.
+
+Passwords use Argon2id. SQLite stores a SHA-256 digest of each random 256-bit session token. Tokens are never written to browser storage by JavaScript. Five consecutive attempts per client IP within 60 seconds trigger HTTP 429 on the next attempt. Success clears the counter. This limiter is local to one process.
 
 ## Testing workflow
 
@@ -149,7 +197,10 @@ The backend loads `backend/.env` when present. To customize a fresh installation
 | `OPENAI_MODEL` | Empty | Required for OpenAI. Select a model supporting Chat Completions and JSON mode |
 | `OPENAI_API_KEY` | Empty | Supply only through the backend process environment when authorized |
 | `DATABASE_PATH` | `testflow.sqlite3` | Relative paths resolve under `backend/` |
-| `VITE_API_BASE_URL` | `http://127.0.0.1:8000` | Public frontend setting in `frontend/.env.local`. Restart Vite or rebuild after changes |
+| `APP_ENV` | `local` | Loopback development over HTTP. In `production`, specify HTTPS origins explicitly and serve the API over HTTPS. Cookies use Secure and a __Host- prefix in production |
+| `FRONTEND_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated exact origins without trailing slashes. No wildcard. Use a same-site UI and API for SameSite=Strict cookies |
+| `SESSION_TTL_SECONDS` | `28800` | Absolute session lifetime in seconds, 1–86400 |
+| `VITE_API_BASE_URL` | Browser protocol and hostname on port 8000 | Public frontend setting in `frontend/.env.local`. Restart Vite or rebuild after changes |
 
 **Mock provider.** Generates deterministic drafts from templates using the requirement title and description. It works offline after installation. Review the generated assumptions against the actual requirement.
 
@@ -170,10 +221,10 @@ npm.cmd run build
 
 | TestFlow AI check | Observed result |
 | --- | --- |
-| Pytest regression | **79 passed** across CRUD, draft validation, review, history, bug transitions, project isolation, reporting and CSV safety |
+| Pytest regression | **107 passed** including 79 MVP tests, 19 V1.1 tests and 9 V1.2 tests covering multiple users, project isolation, audit visibility and rollback |
 | Python dependency consistency | `pip check` found no broken requirements |
 | Production frontend | Vite build succeeded |
-| Browser integration | Chrome headless exercised the requirement-to-bug workflow, report navigation and both downloads with isolated demo data |
+| Browser integration | Chrome headless exercised two projects and three separate accounts. Checks covered assignment, scoped selectors, generation, approval, execution attribution, audit filtering and revocation without re-login |
 | OpenAI integration | Mocked HTTP responses only. No paid requests or live model quality assessment |
 
 One Starlette TestClient deprecation warning remains for HTTPX. The automated suite tests TestFlow AI itself.
@@ -182,8 +233,8 @@ One Starlette TestClient deprecation warning remains for HTTPX. The automated su
 
 ## Limitations and V1 direction
 
-This portfolio MVP is intended for a trusted local machine. It has no authentication or role-based access control. Anyone who can reach the API can read and modify records and download reports. Keep both servers on loopback, avoid sensitive data and review CSV files before sharing. Project selection and CORS do not enforce permissions.
+This development version is intended for a trusted local machine. Admins have access to every project. Keep local servers on loopback, protect database files and backups, and review CSV files before sharing. Server-side session and membership checks apply independently of the UI.
 
 The UI loads project data into memory, and reports are assembled in memory. The application records manual runs and does not execute tests against a target system.
 
-Potential V1 work includes authenticated project access, role-based approvals, paginated reporting, duplicate-case detection and regression impact analysis. These are proposals outside the current release.
+Planned work includes PostgreSQL migration, automated API testing, duplicate detection and regression impact analysis.

@@ -3,7 +3,7 @@ import json
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
+from tests.support import admin_client
 from sqlalchemy import text
 
 from backend.main import create_app
@@ -32,7 +32,7 @@ def api(tmp_path, monkeypatch):
         pytest.fail("Unexpected external request")
 
     monkeypatch.setattr(httpx.AsyncClient, "post", offline)
-    with TestClient(create_app(tmp_path / "cases.sqlite3")) as client:
+    with admin_client(create_app(tmp_path / "cases.sqlite3")) as client:
         client.post("/projects", json={"name": "An’s Pet"})
         for title in ["Demo A", "Demo B"]:
             client.post("/requirements", json={"project_id": 1, "title": title})
@@ -42,7 +42,8 @@ def api(tmp_path, monkeypatch):
 def test_manual_crud(api):
     response = api.post(CASES, json=DATA)
     assert response.status_code == 201
-    assert response.json() == dict(DATA, id=1, source="MANUAL", review_status="DRAFT")
+    assert response.json() == dict(DATA, id=1, source="MANUAL", review_status="DRAFT",
+                                   reviewed_by_id=None, reviewed_by=None)
     assert api.get(ITEM).json() == response.json()
     assert api.delete("/requirements/1").status_code == 409
     assert api.put(ITEM, json=dict(DATA, requirement_id=99)).status_code == 404
