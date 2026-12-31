@@ -1,0 +1,147 @@
+.metrics,
+.charts,
+.report-summary {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metrics article,
+.report-summary a {
+  background: white;
+  border: 1px solid #dfe6ef;
+  border-radius: 13px;
+  padding: 20px;
+}
+.metrics h3 {
+  font-weight: 600;
+  color: #435774;
+}
+.metrics strong {
+  display: block;
+  font-size: 30px;
+  letter-spacing: -1px;
+  margin: 5px 0;
+}
+.metrics article:first-child {
+  background: #163769;
+  color: white;
+}
+.metrics article:first-child :is(h3, p) {
+  color: #d8e6ff;
+}
+.metrics p {
+  font-size: 12px;
+}
+.report-summary {
+  margin: 16px 0;
+}
+.report-summary a,
+.chart h2,
+.chart h2 a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.report-summary b,
+.chart strong {
+  margin-left: auto;
+  font-size: 21px;
+}
+.report-summary a {
+  padding: 12px 20px;
+}
+.charts section {
+  margin: 0;
+}
+.chart h2 {
+  font-size: 16px;
+}
+.chart svg,
+.report-summary svg {
+  color: #5175bb;
+}
+.chart > div {
+  padding: 10px 20px 16px;
+}
+.bar {
+  display: grid;
+  grid-template-columns: 115px auto 32px;
+  align-items: center;
+  gap: 8px;
+  margin: 13px 0;
+}
+.bar .badge {
+  justify-self: start;
+}
+.bar > div {
+  background: #f0f3f9;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.bar > div span {
+  display: block;
+  background: currentColor;
+  height: 8px;
+  color: #5672a4;
+}
+.bar > div :is(.PASS, .APPROVED, .RESOLVED) {
+  color: #12a47e;
+}
+.bar > div :is(.FAIL, .REJECTED, .OPEN, .HIGH, .CRITICAL) {
+  color: #e05564;
+}
+.bar > div :is(.BLOCKED, .MEDIUM, .REOPENED) {
+  color: #ee9a26;
+}
+.bar b {
+  text-align: right;
+}
+.matrix td,
+.matrix th {
+  text-align: left;
+  vertical-align: top;
+}
+.matrix .record {
+  min-width: 135px;
+  max-width: 230px;
+}
+.matrix summary {
+  color: #2458cf;
+  cursor: pointer;
+}
+.matrix details > div {
+  margin-top: 12px;
+}
+.trace-run a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+}
+.trace-run small {
+  margin-bottom: 7px;
+}
+aside {
+  overflow-y: auto;
+}
+@media (max-width: 1160px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .charts,
+  .report-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metrics article {
+    padding: 13px;
+  }
+  .metrics strong {
+    font-size: 24px;
+  }
+}
