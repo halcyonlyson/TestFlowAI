@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from .access import require, same_project, scoped
 
-from .models import Bug, Execution, TestCase
+from .models import Bug, Execution, TestCase, Requirement
 from .schemas import CaseOutput
 from .services import commit, find
 
@@ -15,12 +15,14 @@ TRANSITIONS = {
 }
 
 
-def record(db, data):
+def record(db, data, *, api_result=None):
     case = find(db, TestCase, data.test_case_id)
     if case.review_status != "APPROVED":
         raise HTTPException(409, "Only approved test cases can be executed")
     snapshot = CaseOutput.model_validate(case).model_dump(mode="json")
-    row = Execution(**data.model_dump(), snapshot=snapshot, executed_by_id=db.info["actor"].id)
+    revision = db.get(Requirement, case.requirement_id).revision
+    row = Execution(**data.model_dump(), snapshot=snapshot, api_result=api_result,
+                    requirement_revision=revision, executed_by_id=db.info["actor"].id)
     db.add(row)
     commit(db)
     return row

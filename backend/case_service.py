@@ -1,4 +1,5 @@
 import asyncio
+from uuid import uuid4
 
 from fastapi import HTTPException
 from .models import Requirement, TestCase
@@ -31,6 +32,7 @@ def update(db, key, data):
     if any(getattr(row, name) != value for name, value in fields.items()):
         for name, value in fields.items():
             setattr(row, name, value)
+        row.content_revision = uuid4().hex
         row.review_status = "DRAFT"
         row.reviewed_by_id = None
         commit(db)

@@ -99,11 +99,11 @@ G6 còn chờ phạm vi, môi trường được phép và 5 yêu cầu đã xá
 | V1.0 | Upgrade Preparation | Hoàn thành |
 | V1.1 | Authentication & RBAC | Hoàn thành |
 | V1.2 | Multi-user, Project Membership & Audit Log | Hoàn thành |
-| V1.3 | PostgreSQL & Database Migration | Chưa bắt đầu |
-| V1.4 | Automated API Testing | Chưa bắt đầu |
-| V1.5 | AI Duplicate Detection | Chưa bắt đầu |
-| V1.6 | Regression Impact Analysis | Chưa bắt đầu |
-| V1.7 | CI/CD, Security & Integration Testing | Chưa bắt đầu |
+| V1.3 | PostgreSQL & Database Migration | Đã chuyển runtime, smoke test đạt |
+| V1.4 | Automated API Testing | Hoàn thành |
+| V1.5 | AI Duplicate Detection | Hoàn thành |
+| V1.6 | Regression Impact Analysis | Hoàn thành |
+| V1.7 | CI/CD, Security & Integration Testing | Đã kiểm tra local, đối chiếu CI theo SHA trên Actions |
 | V1.8 | Portfolio & Release | Chưa bắt đầu |
 
 ### V1.0 — Upgrade Preparation
@@ -129,3 +129,49 @@ G6 còn chờ phạm vi, môi trường được phép và 5 yêu cầu đã xá
 - Pytest đạt 107/107 gồm 79 MVP, 19 V1.1 và 9 V1.2. Còn một cảnh báo Starlette TestClient. Vite production build thành công. Chrome headless với SQLite tạm và Mock AI xác minh hai dự án, ba tài khoản riêng, gán và gỡ quyền, bộ chọn dự án, tạo ca, duyệt, ghi kết quả, actor và lọc nhật ký.
 - Kiểm tra nâng cấp lặp lại trên bản sao MVP trong bộ nhớ và bản mô phỏng V1.1 có user và session. Các cột và dòng cũ khớp, kiểm tra toàn vẹn và khóa ngoại đạt, actor lịch sử vẫn null. Không thay đổi database runtime gốc.
 - Giới hạn hiện tại gồm nhật ký chỉ chống sửa qua ứng dụng, chưa phân trang, chưa thu hồi được dữ liệu đã tải và SQLite tuần tự hóa các giao dịch ghi. V1.3 dự kiến PostgreSQL và migration, chưa triển khai.
+
+### V1.3 — PostgreSQL & Database Migration
+
+- Từ develop/v1 tại 5feb6ee. PostgreSQL 18.3 trên Windows, Psycopg 3.3.11, Alembic 1.20.1. Revision v13 tạo 9 bảng ứng dụng. Upgrade, kiểm tra metadata, downgrade và upgrade lại đạt trong schema tạm của testflow_v13_test.
+- Đã chuyển bản sao SQLite MVP gồm 1 dự án, 5 yêu cầu, 5 ca, 1 lần chạy, không có lỗi ghi nhận trong bảng bugs. SHA-256 SQLite gốc không đổi. Đây là dữ liệu cục bộ, không xác minh trực tiếp An’s Pet.
+- Dữ liệu kiểm thử V1.2 riêng xác nhận backup, phục hồi, dry-run, rollback khi lỗi, số dòng, ID, hash, quyền, nhật ký, snapshot, báo cáo, khóa ngoại, sequence và loại bỏ sessions. Không truy cập database An’s Pet hoặc AgentOps.
+- Pytest đạt 128/128 (107 SQLite và 21 PostgreSQL) với Mock AI, gồm Auth, RBAC, Membership, Audit Log và nghiệp vụ. Hai cảnh báo về anyio khi gọi Pytest từ Python và Starlette TestClient. Chạy lại 3 bài migration sau khi bổ sung so sánh báo cáo đều đạt. Frontend production build đạt.
+- Giới hạn gồm chuyển từng bảng trong bộ nhớ, ghi nghiệp vụ tuần tự và chưa diễn tập tải lớn.
+
+#### Chuyển runtime PostgreSQL 18.3
+
+- Không phát hiện tiến trình ghi TestFlow AI trước khi sao lưu. Tạo testflow_ai_db riêng, xác minh trống. Backup runtime.sqlite3 trong %USERPROFILE%/TestFlowAI-backups/20261231-234607, kiểm tra đọc, integrity_check và foreign_key_check đạt. Giữ SQLite gốc, SHA-256 không đổi.
+- Alembic upgrade head, kiểm tra metadata, dry-run rollback và nhập thật đạt. Sau commit đối chiếu từng dòng, ID, snapshot, 10 khóa ngoại và 8 sequence. Có 1 dự án, 5 yêu cầu, 5 ca, 1 lần chạy, 0 bug. Nguồn MVP chưa có tài khoản, membership, audit hay session. Các bảng tương ứng trống ngay sau migration.
+- Kích hoạt DATABASE_URL sau đối soát bằng role ứng dụng riêng. Backend và giao diện chạy trên loopback, health và trang chủ HTTP 200. Đã xác minh 1 admin, 1 audit bootstrap và /projects trả 401 khi chưa đăng nhập. Truy vấn qua role runtime và hàm dashboard đạt 5 yêu cầu, 5 ca, 1 lần chạy. Xác minh đăng nhập thành công qua 1 phiên còn hiệu lực trong PostgreSQL. Người dùng xác nhận đã tạo admin, đăng nhập và mở Dashboard trên giao diện. Kiểm tra lại testflow_ai_db xác nhận revision v13 và 1 phiên ADMIN hợp lệ. Hoàn tất V1.3. Giữ backup và SQLite gốc để phục hồi, đối soát thay đổi sau migration trước khi quay lại.
+
+### V1.4 — Automated API Testing
+
+- ADMIN quản lý endpoint HTTPS chính xác theo dự án. Cấu hình, duyệt lại và chạy qua api-targets, api-config và api-run. Hỗ trợ 5 method, headers công khai, query, JSON body và 5 loại assertion. Kết quả gắn Execution, giữ lịch sử thủ công, snapshot, audit và dashboard. Thao tác ngoài GET cần xác nhận đúng revision.
+- Chặn đích ngoài danh sách, IP nội bộ, DNS hỗn hợp và redirect. Ghim IP, giữ TLS, giới hạn thời gian, dung lượng và tần suất. Không lưu nội dung response, lọc thông tin xác thực. Chỉ dùng dữ liệu công khai vì bộ lọc không nhận diện được mọi giá trị bí mật không có nhãn.
+- Pytest đạt 166/166 gồm 128 baseline và 38 bài mới với SQLite, PostgreSQL test, HTTPX MockTransport và HTTP server loopback độc lập. Còn một cảnh báo Starlette TestClient. Build production đạt. Chrome headless trên SQLite tạm và HTTPX mock xác minh login, allowlist, lưu, duyệt, Run Test, kết quả, lịch sử và hủy PATCH.
+- Alembic v14 trên testflow_ai_db đã đối soát nguyên vẹn 1 dự án, 5 ca và 1 execution. Cột mới ban đầu trống. Backend khởi động lại, health HTTP 200 và OpenAPI có đủ 3 đường dẫn. Không chạy test vào An’s Pet, chưa xác minh TLS với đích ngoài thực tế.
+- Giới hạn gồm giữ khóa ghi khi chạy tối đa 5 giây cho lời gọi mạng và chưa hỗ trợ API yêu cầu xác thực. Bước tiếp theo là xác nhận endpoint và dữ liệu được phép trước khi thử trên hệ thống thực. Không tự gửi lại yêu cầu ghi khi kết nối gián đoạn.
+
+### V1.5 — AI Duplicate Detection
+
+- Quét trong dự án theo quyền, loại chính ca đang xét. Exact sau chuẩn hóa Unicode và TF-IDF/cosine có trọng số trên 5 trường. Mặc định offline, ngưỡng 75%, xét tối đa 100 ca khác mới nhất, hiển thị 10 ứng viên. Đánh giá ngữ nghĩa OpenAI tách riêng và chỉ chạy khi QA có quyền xác nhận chia sẻ dữ liệu công khai.
+- Giao diện cảnh báo sau tạo, sửa, generate. So sánh cạnh nhau, Scan, Mark as Duplicate và Dismiss. Quyết định theo cặp lưu trong Audit Log, hết hiệu lực khi sửa nội dung. Không tự xóa, gộp hoặc sửa ca.
+- Pytest đạt 191/191 gồm 166 baseline và 25 bài V1.5. Kiểm tra tiếng Anh, tiếng Việt, ngưỡng, mục tiêu khác nhau, giới hạn, RBAC, cô lập dự án, quyền bị thu hồi, quyết định hết hạn và OpenAI giả lập. Còn một cảnh báo Starlette TestClient. Build frontend đạt. Chrome headless trên SQLite tạm xác minh quét, ngưỡng, so sánh, đánh dấu trùng, dismiss, hết hạn và cảnh báo sau sửa và sinh ca bằng Mock AI.
+- Alembic v15 trên testflow_ai_db bảo toàn dữ liệu gốc của 5 ca và 1 audit log, xác minh revision nội dung riêng cho từng ca. Backend đã khởi động lại, health 200, OpenAPI có 3 đường dẫn, quét không đăng nhập trả 401.
+- Chưa gọi OpenAI thật, chưa đánh giá độ chính xác trên dữ liệu An’s Pet thực tế. So khớp từ vựng có thể bỏ sót diễn đạt khác hoặc gợi ý nhầm ca khác mục tiêu. Bước tiếp theo là QA rà soát các cặp mẫu được phép chia sẻ để hiệu chỉnh ngưỡng.
+
+### V1.6 — Regression Impact Analysis
+
+- Ghi revision, snapshot trước/sau, actor và UTC khi đổi nội dung Requirement. Giữ tất cả liên kết trực tiếp, gợi ý ca khác bằng TF-IDF/cosine nội bộ dự án. Risk HIGH/MEDIUM/LOW có lý do. OpenAI tùy chọn, mặc định offline.
+- Regression Plan có bộ lọc và liên kết. ADMIN/QA_LEAD xác nhận hoặc loại đề xuất, có audit. Không tự chạy, không thay đổi trạng thái duyệt ca. Dashboard, Traceability và CSV tách kết quả hết hiệu lực, giữ snapshot và lịch sử.
+- Hai lượt Pytest đạt 191/191 baseline và 17/17 bài mới, gồm SQLite, PostgreSQL test, nhiều revision, no-op, rollback, RBAC, cô lập dự án, báo cáo và OpenAI giả lập. Còn cảnh báo Starlette TestClient. Frontend production build đạt. Chrome headless trên SQLite tạm xác minh lịch sử, so sánh, lọc kế hoạch, Confirm, Exclude, liên kết execution, trạng thái stale/pending.
+- Alembic v16 đã áp dụng trên testflow_ai_db, đối chiếu toàn bộ trường cũ của 5 yêu cầu, 5 ca, 1 execution. Backend khởi động lại, health 200, OpenAPI đủ 4 endpoint, truy cập kế hoạch chưa đăng nhập trả 401.
+- Chưa kiểm chứng độ chính xác trên An’s Pet hoặc gọi OpenAI thật. Mốc trước v16 không có actor/thời điểm gốc. Lịch sử JSON phù hợp dự án nhỏ. Bước tiếp theo là QA kiểm tra các đề xuất trên thay đổi yêu cầu đã được phép chia sẻ và hiệu chỉnh ngưỡng nếu cần.
+
+### V1.7 — CI, bảo mật và kiểm thử tích hợp
+
+- Đối chiếu MVP gồm quản lý dự án và yêu cầu, Mock AI, review, execution, bug, dashboard, ma trận và CSV. Kiểm thử TestFlow AI đạt. G6 vẫn cần kiểm chứng nghiệp vụ thực tế trên An’s Pet trong môi trường được phép. Không truy cập An’s Pet.
+- V1.1–V1.2 kiểm tra đăng nhập, phiên, CSRF, CORS, RBAC, membership và audit. Cookie production kiểm tra qua HTTPS giả lập. V1.3 cài sạch và pip check đạt, Alembic upgrade/check từ schema trống lên v16, nâng dữ liệu v13, chuyển và phục hồi bản sao SQLite. Không thay đổi database runtime.
+- V1.4–V1.6 kiểm tra API runner, cảnh báo trùng, regression, IDOR theo dự án trên 12 đường dẫn, báo cáo và redaction. Test HTTP cục bộ giới hạn ở fixture cụ thể, giữ kiểm tra SSRF. Bổ sung luồng Mock AI → duyệt → lỗi → đóng lỗi → thay đổi yêu cầu → retest.
+- Pytest đạt 215/215, gồm 208 baseline và 7 lượt mới, không skip. Còn cảnh báo Starlette TestClient về HTTPX. Giữ HTTPX hiện tại để tránh thay đổi thư viện khi chưa kiểm chứng tương thích. npm ci và production build đạt. Chrome headless xác minh luồng và bố cục rộng 1440, 768, 390 px. pip-audit kiểm tra 36 gói và npm audit không phát hiện lỗ hổng đã biết tại thời điểm chạy.
+- Workflow TestFlow CI cho push và pull request vào main/develop/v1, PostgreSQL service độc lập, Mock AI, migration, kiểm thử, build và security checks, không CD. Đối chiếu trạng thái từng SHA trên GitHub Actions. Chưa xác minh triển khai HTTPS thật, giới hạn đăng nhập liên tiến trình hoặc khôi phục PostgreSQL thực tế. Bước tiếp theo là kiểm chứng các giới hạn này trước khi triển khai.

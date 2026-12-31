@@ -1,3 +1,6 @@
+import { RevisionHistory, RegressionPlan } from "./Regression";
+import Duplicates, { duplicateWarning } from "./Duplicates";
+import { ApiEditor, ApiOutcome, TargetEditor } from "./ApiTests";
 import { useState, useEffect, useRef } from "react";
 import {
   Layers,
@@ -106,7 +109,7 @@ function Fields({ row }) {
   return (
     <dl>
       {Object.entries(row).map(([key, value]) => {
-        if (key === "id" || key === "snapshot" || key.endsWith("_id"))
+        if (key === "id" || key === "snapshot" || key === "api_result" || key.endsWith("_id"))
           return null;
         return (
           <div key={key}>
@@ -242,12 +245,16 @@ export default function App() {
       show(null);
       reset();
       if (type === 0 && result) choose(result.id);
+      const warning = action === "generate"
+        ? await duplicateWarning(result)
+        : type === 2 && ["new", "edit"].includes(action)
+          ? await duplicateWarning([result]) : "";
       if (action === "generate") {
         go(2);
-        notify(result.length + " draft test cases generated");
+        notify(result.length + " draft test cases generated" + warning);
       } else {
         go(type, result?.id);
-        notify(names[type] + (result ? " saved" : " deleted"));
+        notify(names[type] + (result ? " saved" : " deleted") + warning);
       }
       await refresh();
     } catch (e) {
@@ -532,6 +539,13 @@ export default function App() {
           )}
           <Fields row={r} />
         </section>
+        {i === 1 && <RevisionHistory key={"history-" + r.id} id={r.id} />}
+        {i <= 2 && <RegressionPlan key={i + "-" + r.id} project={i === 0 ? r.id : project.id}
+          requirement={i === 1 ? r.id : null} caseId={i === 2 ? r.id : null} manage={manage} />}
+        {i === 0 && admin && <TargetEditor key={r.id} id={r.id} />}
+        {i === 2 && <Duplicates key={"duplicates-" + r.id} id={r.id} manage={manage} />}
+        {i === 2 && <ApiEditor key={r.id} row={r} refresh={refresh} />}
+        {r.api_result && <ApiOutcome result={r.api_result} />}
         {r.snapshot && (
           <section>
             <h2>Test case snapshot</h2>
@@ -553,7 +567,7 @@ export default function App() {
                   if (!i) choose(r.id);
                 }}
               >
-                {code(i + 1, x.id)} · {i === 2 ? date(x.executed_at) : title(x)}{" "}
+                {i === 2 && (x.api_result ? "API · " : "Manual · ")}{code(i + 1, x.id)} · {i === 2 ? date(x.executed_at) : title(x)}{" "}
                 {i > 0 && (
                   <Badge value={x.review_status || x.result || x.status} />
                 )}

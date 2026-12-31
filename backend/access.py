@@ -3,8 +3,9 @@
 import time
 
 from fastapi import HTTPException
-from sqlalchemy import select, text
+from sqlalchemy import select
 
+from .database import begin_transaction
 from .models import Bug, Execution, Project, ProjectMembership, Requirement, Session, TestCase, User
 
 PARENTS = {
@@ -17,7 +18,7 @@ PARENTS = {
 
 def begin_access(db, write):
     # Serialize authorization and mutation with concurrent membership revocation.
-    db.execute(text("BEGIN IMMEDIATE" if write else "BEGIN"))
+    begin_transaction(db, write)
     actor = db.info["actor"]
     valid = db.scalar(select(User.id).join(Session, Session.user_id == User.id).where(
         User.id == actor.id, User.is_active.is_(True), User.role == actor.role,

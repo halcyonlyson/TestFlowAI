@@ -1,0 +1,12 @@
+.reg-body, .reg-item { display: grid; gap: 12px; padding: 18px; font-size: 14px; min-width: 0; }
+.regression p { color: #485c72; }
+.regression [role=alert], .reg-item [data-risk=HIGH] { color: #ae3131; }
+.reg-item [data-risk=MEDIUM] { color: #925708; }
+.reg-item [data-risk=LOW] { color: #146859; }
+.reg-item, .reg-compare > div { border: 1px solid #dbe4ef; border-radius: 10px; overflow-wrap: anywhere; }
+.reg-item a { color: #174b91; text-decoration: underline; }
+.regression select { padding: 7px; border: 1px solid #cbd5e1; border-radius: 6px; margin: 4px; max-width: 100%; }
+.regression label { text-transform: capitalize; }
+.reg-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px,100%),1fr)); gap: 12px; }
+.reg-compare > div { display: grid; align-content: start; padding: 14px; gap: 8px; white-space: pre-wrap; }
+.reg-compare > div:last-child { background: #f1f8ff; }

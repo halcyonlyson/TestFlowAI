@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from sqlalchemy.orm.exc import StaleDataError
 
+from .impact import revise
 from .access import project_of, require, same_project, scoped
 from .audit import changes_for, log_event
 from .models import AuditLog, Bug, Execution, Project, ProjectMembership, Requirement, TestCase
@@ -73,7 +74,7 @@ def save(db, model, data, key=None):
     else:
         require(db, "ADMIN", "QA_LEAD")
     row = model() if key is None else find(db, model, key)
-    if model is Project and key is None:
+    if model is Project and key is None and db.get_bind().dialect.name == "sqlite":
         # SQLite can reuse the last deleted ID. Never expose a prior project's audit trail.
         previous = db.scalar(select(func.max(AuditLog.project_id))) or 0
         row.id = max(previous, db.scalar(select(func.max(Project.id))) or 0) + 1
@@ -83,6 +84,7 @@ def save(db, model, data, key=None):
         if key is not None and (db.info["actor"].role != "ADMIN" or db.scalar(
                 select(TestCase.id).where(TestCase.requirement_id == key).limit(1))):
             same_project(db, row, parent)
+        revise(db, row, data)
     for field, value in data.model_dump().items():
         setattr(row, field, value)
     db.add(row)
@@ -101,6 +103,8 @@ def remove(db, model, key):
         select(Execution.id).where(Execution.test_case_id == key).limit(1)
     ):
         raise HTTPException(409, "Cannot delete a test case with execution history")
+    if model is Requirement and any(r["plan"] for r in row.revisions or []):
+        raise HTTPException(409, "Cannot delete a requirement with regression history")
     if model is Requirement and db.scalar(
         select(TestCase.id).where(TestCase.requirement_id == key).limit(1)
     ):

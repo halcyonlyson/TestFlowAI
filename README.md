@@ -1,6 +1,6 @@
 # TestFlow AI
 
-**Development branch · V1.2 project membership and audit history.** The original local MVP remains available at tag `v0.1.0`. This version is not production-ready. Real-world testing of An’s Pet remains limited, and the live OpenAI API has not been verified.
+**Development branch · V1.7 integration testing and continuous integration.** The original local MVP remains available at tag `v0.1.0`. This version is not production-ready. Real-world testing of An’s Pet remains limited, and the live OpenAI API has not been verified.
 
 **A local test management workspace for turning requirements into reviewed test cases, manual results and traceable defects.**
 
@@ -18,7 +18,7 @@ Tested on Windows with Python 3.13.5, Node.js 22.18.0 and npm 10.9.3. Install de
 
 **Terminal 1 — FastAPI**
 
-For an upgrade, stop the previous server and back up SQLite first. Keep the existing `DATABASE_PATH`. Startup creates missing account, session, membership and audit tables and adds nullable actor references to cases and executions. Historical records without an actor remain unattributed. Existing V1.1 installations should skip bootstrap and sign in with the current admin account.
+For a SQLite upgrade, stop the previous server and back up SQLite first. Keep the existing `DATABASE_PATH`. Startup creates missing account, session, membership and audit tables and adds nullable actor references to cases and executions. Historical records without an actor remain unattributed. Existing V1.1 installations should skip bootstrap and sign in with the current admin account.
 
 ```powershell
 python -m venv backend/.venv
@@ -38,6 +38,29 @@ npm.cmd run dev
 ```
 
 Open [TestFlow AI](http://localhost:5173) and sign in with the bootstrap account. Use the same hostname for UI and API. The default frontend uses the browser hostname on port 8000. Avoid mixing localhost and 127.0.0.1, including in existing `frontend/.env.local` overrides. On later runs, start Uvicorn from the root and run `npm.cmd run dev` from `frontend/`.
+
+## PostgreSQL and offline migration (V1.3)
+
+Run from the repository root with the backend virtual environment activated and requirements installed. Keep connection strings in the ignored `backend/.env` or a private process environment. Use the `postgresql+psycopg` scheme with URL-encoded credentials, host, port and database name. Never pass passwords on the command line. Leave DATABASE_URL blank to retain SQLite.
+
+**Local runtime after V1.3 cutover.** The backend uses `testflow_ai_db` on PostgreSQL 18.3. The separate `testflow_v13_test` database remains for tests. Keep DATABASE_URL in the ignored `backend/.env` using a dedicated login with application table access, sequence usage, read access to alembic_version and only SELECT/INSERT on audit_logs. Keep schema-owner credentials out of runtime settings. To change the connection, edit the private file locally, restart Uvicorn and check health, login and the project dashboard. Do not rerun the import on this populated database.
+
+The original SQLite file remains in place. The verified pre-cutover backup is `%USERPROFILE%/TestFlowAI-backups/20261231-234607/runtime.sqlite3`. It contains 1 project, 5 requirements, 5 cases, 1 execution and no bugs or user accounts. The source predates authentication. The first admin was created after migration using interactive bootstrap. Health returned HTTP 200 and unauthenticated project access returned HTTP 401. The user confirmed successful sign-in and dashboard access in the browser. The runtime check verified Alembic revision v13 and an active admin session in PostgreSQL. The dashboard service reported 5 requirements, 5 cases and 1 execution. Restoring this snapshot alone loses any later accounts and writes. Preserve PostgreSQL and reconcile changes before rollback. Start SQLite from a separate restored copy to keep the original intact.
+
+For rehearsal in an isolated environment, set only TEST_DATABASE_URL to a dedicated local `testflow_v13_test` database with permission to create schemas. Run `python -m pytest -q`. Tests create and remove their own random schemas. To include the legacy snapshot check, set TF_LEGACY_COPY to an offline copy of the SQLite file. Tests use Mock AI. No existing PostgreSQL application database is required.
+
+After explicit cutover approval, stop all writers and checkpoint SQLite. Use an empty, dedicated PostgreSQL database owned by the migration role. Set DATABASE_URL in the migration process only. Store backups in a private directory outside Git. Each backup path must be new. Backups contain sensitive account and session records.
+
+```powershell
+python -m alembic upgrade head
+python -m alembic check
+python -m backend.migrate PATH_TO_OFFLINE_COPY PRIVATE_BACKUP_1.sqlite3
+python -m backend.migrate PATH_TO_OFFLINE_COPY PRIVATE_BACKUP_2.sqlite3 --apply
+```
+
+The first transfer rolls back after checking all rows and sequences. Review counts before applying. Both runs use a fresh backup and a disposable copy for legacy schema changes. The tool rejects populated targets and transfers whole tables in memory. Sessions stay behind. Sign in again, or bootstrap once if the old database had no accounts. Verify reports and history before enabling writes and persisting DATABASE_URL for the server. PostgreSQL startup requires the current Alembic revision.
+
+On failure, keep the server stopped and inspect the target. Failed transactions roll back. Before accepting new writes, revert by clearing DATABASE_URL and pointing DATABASE_PATH at the untouched SQLite source or a verified restored copy. After new writes, reconcile changes first. Alembic downgrade to base drops tables and is for disposable tests only.
 
 ## Accounts and access
 
@@ -72,7 +95,7 @@ Administrators use **Accounts** to create users, change roles, reset passwords o
 
 Open **Audit Log** to filter activity by actor, resource and action. Admins can switch from all activity to one project. QA leads see business activity for the selected assigned project. Account and membership activity stays admin-only. No API edits or deletes audit entries. The log records actor, action, resource, project where applicable, UTC time and limited change metadata. It omits free text, credential values and session data. The initial bootstrap event has no logged-in actor.
 
-New case reviews and executions include the responsible username and ID. Changing case content clears the current reviewer. Earlier audit entries and execution snapshots remain intact. Events and business writes commit together. SQLite administrators can still modify the underlying file, so the log is not tamper-proof.
+New case reviews and executions include the responsible username and ID. Changing case content clears the current reviewer. Earlier audit entries and execution snapshots remain intact. Events and business writes commit together. Database administrators can still modify the underlying file, so the log is not tamper-proof.
 
 Missing or revoked sessions return 401. Forbidden operations, missing assignments and failed CSRF or Origin checks return 403. Inaccessible resource IDs may return 404. Previously displayed or downloaded data cannot be recalled.
 
@@ -82,7 +105,7 @@ Missing or revoked sessions return 401. Forbidden operations, missing assignment
 2. Login issues a new HttpOnly session cookie and returns the public user, absolute expiry in Unix seconds and a session-bound CSRF token. Use `GET /auth/me` to restore this state after reload. Send cookies on every request. All writes require an allowed `Origin` and the current CSRF header. React keeps the CSRF token in memory.
 3. Account endpoints are `GET /users`, `POST /users` (username, password, role) and `PATCH /users/{id}` (role, is_active or password). Send `POST /auth/logout` to revoke the current session.
 
-Passwords use Argon2id. SQLite stores a SHA-256 digest of each random 256-bit session token. Tokens are never written to browser storage by JavaScript. Five consecutive attempts per client IP within 60 seconds trigger HTTP 429 on the next attempt. Success clears the counter. This limiter is local to one process.
+Passwords use Argon2id. The database stores a SHA-256 digest of each random 256-bit session token. Tokens are never written to browser storage by JavaScript. Five consecutive attempts per client IP within 60 seconds trigger HTTP 429 on the next attempt. Success clears the counter. This limiter is local to one process.
 
 ## Testing workflow
 
@@ -100,6 +123,7 @@ flowchart TD
     Q -->|Approve| A[Approved]
     A -->|Edit content| D
     A --> E[Run manually and save snapshot]
+    A --> API[Run approved API configuration]
     E --> P[Pass]
     E --> B[Blocked]
     E --> F[Fail]
@@ -123,13 +147,53 @@ flowchart TD
 | --- | --- |
 | [![Test case list with review status, priority and source](docs/screenshots/test-cases.png)](docs/screenshots/test-cases.png) | [![Approved case with steps, expected outcome and linked execution](docs/screenshots/case-detail.png)](docs/screenshots/case-detail.png) |
 
+### Automated API tests (V1.4)
+
+Use Python 3.11+ and run `python -m alembic upgrade head` with the schema owner in a private migration environment before starting the backend. Revision `v14` adds nullable JSON columns to projects, cases and executions and an execution index. Existing manual runs stay intact. Restart the server with the restricted application role. Downgrading removes API configurations and result metadata.
+
+1. As Admin open project details and save the authorized endpoints, one exact `host/path` per line. Use public HTTPS on port 443. Leave this list empty until the system owner has approved testing. No arbitrary URL, port, IP literal, fragment or query belongs in this list.
+2. Open a case and choose a target and GET, POST, PUT, PATCH or DELETE. Enter headers and query strings as JSON objects with string values. Only Accept, Accept-Language, Content-Type (application/json) and X-Test-Id are allowed. Use a JSON body for non-GET calls only. Configure 1–20 assertions, then save. Changes clear the reviewer and return the case to DRAFT.
+3. An Admin or assigned QA lead reviews the saved configuration and approves the case. An assigned tester, QA lead or Admin can use **Run Test**. Confirm each non-GET request after checking the endpoint and payload. An interrupted write may have reached the target even if no response was recorded. Check the target before retrying.
+4. Open execution history to inspect the method, configuration revision, HTTP status, elapsed milliseconds and individual outcomes. Status checks compare integers, timing uses an inclusive millisecond limit, JSON checks parse UTF-8, field equality compares a typed scalar at a dotted path such as `items.0.id`, and contains searches case-sensitive text. Include a status assertion when HTTP errors must fail. All checks passing gives PASS, any failed check gives FAIL. Timeouts, transport failures, redirects, non-identity encoding and size violations during execution give BLOCKED. Manual entry remains available.
+
+The authenticated endpoints are GET/PUT `/projects/{id}/api-targets`, GET/PUT `/test-cases/{id}/api-config` and POST `/test-cases/{id}/api-run`. Supply the saved revision and explicit `confirm_write` for non-GET calls. History uses the existing executions API. Membership is resolved from the case's requirement. API changes and runs use the existing project, case and execution audit records.
+
+Only public fixtures are supported. Configuration is persisted and visible to project members. Never enter keys, cookies, passwords or sensitive values. Input checks reject credential headers and common secret patterns but cannot identify every unlabeled value. The runner stores no raw responses or request data in execution reports. It pins a validated public IP, preserves the hostname for TLS and Host, ignores proxy environment settings, and follows no redirects. Limits are 32 KiB incoming JSON, 16 KiB configuration and outgoing request budget, 64 KiB response body, 5 seconds per call and 10 recorded API runs per account per minute. The authorization write lock is held during the call, so concurrent writes may wait.
+
+### Duplicate detection (V1.5)
+
+Open a test case to compare it with the 100 most recent other cases in the same authorized project. The editor warns after create, edit or generation. Saving succeeds even when the warning check is unavailable. Choose a threshold (default 75%) and select **Scan**. Select one of the top 10 matches to inspect both cases. Check differing objectives and expected outcomes before acting.
+
+- **Exact** compares all five fields after Unicode NFKC normalization, case folding and whitespace normalization. Step order and boundaries matter. Punctuation and Vietnamese accents are retained.
+- **TF-IDF / cosine** compares word and punctuation tokens and adjacent token pairs. Each field uses the first 512 tokens per case and smoothed IDF over the two cases. Weights are title 30%, description 10%, preconditions 5%, steps 25% and expected result 30%. Fields empty on both sides are excluded. The score measures wording overlap, not a probability. Similar phrasing can hide opposite goals. Different wording or the candidate limit may hide genuine duplicates.
+- **OpenAI assessment** is optional and separate. The default mock setting performs lexical checks offline with no key. Only an Admin or assigned QA lead can request assessment of a selected pair, after explicit confirmation that all five fields of both cases are public and authorized for sharing. The existing OpenAI provider must be configured. The request may incur charges. A 6,000-character JSON limit and a sensitive-data filter apply. Filtering cannot guarantee privacy. Never submit private data. The model returns an advisory verdict and reason without changing scores or review decisions.
+
+**Mark as Duplicate** and **Dismiss** are available to Admins and assigned QA leads. Decisions apply in either direction. They are stored as immutable test-case audit events with IDs, revision, score and method. The latest decision for the current pair is effective. Editing either case expires prior decisions, even if the text is later restored. A dismissed pair stays visible for review. No case is automatically modified, merged or deleted.
+
+For the API, use GET `/test-cases/{id}/duplicates?threshold=0.75` (range 0–1, optional `summary=true` for a warning only). Append `/{other}/review` to the base duplicates path for POST with revision, decision (`duplicate` or `dismiss`) and previous_id when replacing a decision. POST `/{other}/semantic` requires revision and explicit share_public_data consent. Rescan after a conflict. Revision `v15` adds a content revision to cases and an index to audit logs.
+
+### Requirement revisions and regression plans (V1.6)
+
+Run `python -m alembic upgrade head` with the schema owner before starting v16. The local runtime is already at v16. It assigns legacy executions to requirement revision 1 and gives each case a stable plan identity. Pre-upgrade requirements use their current text as a baseline. The original actor and timestamp are unknown. New requirements record the creator and UTC timestamp. Saving identical title and description adds no revision.
+
+Open a requirement and choose a revision to compare before and after. Open project details for the full regression plan, or a requirement or case for its proposals. Filter by risk, review status or regression status. Follow the linked case and latest execution to inspect existing evidence.
+
+- **Direct impact** includes every linked case. HIGH priority gives HIGH risk. Other priorities give MEDIUM. Direct links are never filtered by text similarity.
+- **Potential impact** compares added and removed words in context with the five case fields, using offline TF-IDF/cosine. The search considers up to 100 recent cases under other requirements in this project and suggests the best 10 scoring at least 0.18. Scores of 0.65 or more with HIGH case priority give HIGH risk. Other scores from 0.35 give MEDIUM, the rest LOW. This heuristic estimates wording overlap. A shared term may be incidental, and paraphrases may be missed.
+- **Review** is manual. An Admin or assigned QA lead may confirm or exclude pending proposals. All authorized members can view the plan. A new proposal for the same requirement and case supersedes the previous one. Other outstanding suggestions retain their originating revision. Review decisions are audited and never change the case approval or run tests. After confirmation, use the existing manual or approved API execution flow. A current PASS or FAIL completes the retest. BLOCKED still needs attention.
+- **Optional semantic assessment** uses the configured OpenAI provider for one pending proposal after explicit consent to share its public before/after text and case fields. The 6,000-character limit, sensitive-data checks and permission recheck apply. Assessments are advisory and cannot confirm or exclude a proposal. Mock mode stays offline.
+
+GET `/requirements/{id}/revisions` returns history. GET `/projects/{id}/regression-plan` returns active proposals. POST `/requirements/{id}/regression/{case_id}/review` accepts proposal_id and decision (CONFIRMED or EXCLUDED). POST to the sibling `/semantic` endpoint requires proposal_id and share_public_data set to true. Reload after a conflict.
+
 ### Reading the reports
 
 The matrix retains requirements with no cases and those awaiting approval. Follow an ID to inspect its record. Expand history to see earlier runs and linked bugs.
 
 ![Traceability matrix linking requirements to cases, executions and bugs](docs/screenshots/traceability.png)
 
-Each approved case contributes at most one current result. The backend selects the newest snapshot matching all current input fields, including the requirement ID and ordered steps. Restoring and approving identical content can make a previous result eligible again.
+Each approved case contributes at most one current result. The backend selects the newest snapshot matching all current input fields, including the requirement ID and ordered steps. The requirement revision must also match. A direct change makes earlier executions stale, even if the requirement text is later restored or the proposal is excluded. Confirming potential impact invalidates runs recorded through that decision. Pending or excluded potential impact alone leaves previous results eligible.
+
+Dashboard counts stale executions separately from distinct cases needing review or retest. Traceability retains old snapshots, revision numbers and linked bugs. CSV marks old requirement results as Stale. Existing coverage rules still require approved cases.
 
 | Metric | Calculation |
 | --- | --- |
@@ -149,7 +213,7 @@ flowchart LR
     UI -->|JSON requests| API[FastAPI routes]
     API --> S[Services and Pydantic validation]
     S --> ORM[SQLAlchemy]
-    ORM --> DB[(SQLite)]
+    ORM --> DB[(PostgreSQL or SQLite)]
     S --> P{Configured AI provider}
     P --> M[Offline Mock]
     P --> O[OpenAI via HTTPX]
@@ -165,7 +229,7 @@ flowchart LR
 | --- | --- |
 | Frontend | React 19, Vite 7, Tailwind CSS 4 and Lucide icons. Shared API client, forms, filters and project navigation. |
 | Backend | Python, FastAPI, Uvicorn and Pydantic. Request validation, review rules, execution history and bug transitions. |
-| Storage | SQLAlchemy 2 and SQLite with foreign keys. A project owns requirements, each case belongs to a requirement, and bugs link to failed runs. |
+| Storage | SQLAlchemy 2 with PostgreSQL or SQLite with foreign keys. A project owns requirements, each case belongs to a requirement, and bugs link to failed runs. |
 | AI and tests | HTTPX for the optional OpenAI integration. Pytest and FastAPI TestClient with isolated SQLite files and mocked provider responses. |
 
 ### Repository layout
@@ -196,6 +260,8 @@ The backend loads `backend/.env` when present. To customize a fresh installation
 | `AI_TIMEOUT_SECONDS` | `20` | Generation timeout in seconds, greater than zero and at most 60 |
 | `OPENAI_MODEL` | Empty | Required for OpenAI. Select a model supporting Chat Completions and JSON mode |
 | `OPENAI_API_KEY` | Empty | Supply only through the backend process environment when authorized |
+| `DATABASE_URL` | empty | PostgreSQL via Psycopg 3. Overrides DATABASE_PATH when set. |
+| `TEST_DATABASE_URL` | empty | Dedicated local testflow_v13_test only. Enables PostgreSQL tests. |
 | `DATABASE_PATH` | `testflow.sqlite3` | Relative paths resolve under `backend/` |
 | `APP_ENV` | `local` | Loopback development over HTTP. In `production`, specify HTTPS origins explicitly and serve the API over HTTPS. Cookies use Secure and a __Host- prefix in production |
 | `FRONTEND_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated exact origins without trailing slashes. No wildcard. Use a same-site UI and API for SameSite=Strict cookies |
@@ -207,6 +273,12 @@ The backend loads `backend/.env` when present. To customize a fresh installation
 **OpenAI provider.** Set `AI_PROVIDER=openai`, configure `OPENAI_MODEL` and supply `OPENAI_API_KEY` to the backend process. This mode sends requirement text to OpenAI and can incur charges. Only use approved, non-sensitive inputs. To return to offline generation, explicitly switch back to `mock` and restart the backend.
 
 Generation accepts 1–5 cases per request and up to 6,000 characters across the requirement title and description. Pydantic checks the entire batch before a single transaction writes the drafts. Invalid responses, missing configuration and timeouts surface as errors. There is no automatic provider fallback.
+
+## Continuous integration
+
+[TestFlow CI](https://github.com/halcyonlyson/TestFlowAI/actions/workflows/ci.yml) runs on pushes and pull requests targeting `main` and `develop/v1`. The workflow uses read-only repository access, Python 3.13, Node 22 and a disposable PostgreSQL 18 service. It checks private-file patterns, installs dependencies, runs Alembic upgrade and schema comparison, runs the full SQLite and PostgreSQL suite with Mock AI, builds the frontend and runs pip-audit and npm audit. Any skipped test fails the job. No runtime database, paid AI call, deployment or uploaded test artifact is required.
+
+For a full local run, configure the dedicated `TEST_DATABASE_URL` described above, leave `AI_PROVIDER=mock` and run the checks below. Without a dedicated test URL only the SQLite subset is available. An isolated pre-auth SQLite fixture is generated when TF_LEGACY_COPY is unset. PostgreSQL integration tests use random schemas inside the local test database. Never set the test connection to an application database. To repeat dependency checks, freeze a fresh backend installation to a temporary file before installing pip-audit. Run `python -m pip_audit --disable-pip --no-deps -r PATH_TO_FREEZE` and `npm audit --audit-level=moderate` in the appropriate environments.
 
 ## Verification and demo scope
 
@@ -221,9 +293,18 @@ npm.cmd run build
 
 | TestFlow AI check | Observed result |
 | --- | --- |
-| Pytest regression | **107 passed** including 79 MVP tests, 19 V1.1 tests and 9 V1.2 tests covering multiple users, project isolation, audit visibility and rollback |
+| Pytest regression | **215 passed, 0 skipped** on Windows with Python 3.13, PostgreSQL 18 and SQLite. Includes 208 baseline and 7 additional integration checks |
 | Python dependency consistency | `pip check` found no broken requirements |
 | Production frontend | Vite build succeeded |
+| V1.7 clean install | pip check passed, 36 resolved Python packages audited and npm audit reported no known vulnerabilities at check time. The production build succeeded after npm ci. |
+| V1.7 integration | Generated draft through defect closure and regression retest, project isolation for 12 new endpoint paths, DNS recheck, redaction, SQLite backup/restore, empty PostgreSQL and a populated v13 upgrade to v16. |
+| V1.7 browser | Local headless Chrome checked the regression workflow and page width at 1440, 768 and 390 pixels using disposable accounts and data. |
+| V1.6 migration | v16 preserved five requirements, five cases and one execution on testflow_ai_db. Health returned 200. Anonymous plan access returned 401. |
+| Regression UI | Chrome headless with isolated fixtures verified revision comparison, plan filtering, confirmation, exclusion, execution link, stale and pending indicators. |
+| V1.5 migration | Alembic head v15 on testflow_ai_db. Five cases and one audit entry preserved. Health HTTP 200, unauthenticated scan HTTP 401. |
+| Duplicate review | Chrome headless on isolated SQLite verified the comparison, threshold, mark, dismiss, expiry and warnings after editing and mock generation. OpenAI responses were mocked. |
+| V1.4 migration | Alembic upgraded testflow_ai_db to v14. Existing project, case and execution rows matched. Health returned HTTP 200. |
+| API test editor | Chrome headless with temporary SQLite and mocked HTTPX verified endpoint setup, save, review, run, assertion details, history and cancelling PATCH. A separate loopback server tested HTTP transport. |
 | Browser integration | Chrome headless exercised two projects and three separate accounts. Checks covered assignment, scoped selectors, generation, approval, execution attribution, audit filtering and revocation without re-login |
 | OpenAI integration | Mocked HTTP responses only. No paid requests or live model quality assessment |
 
@@ -233,8 +314,12 @@ One Starlette TestClient deprecation warning remains for HTTPX. The automated su
 
 ## Limitations and V1 direction
 
+The production cookie configuration was exercised with TestClient over simulated HTTPS, including Secure, HttpOnly, SameSite and the host prefix. Live TLS termination, reverse proxy trust, cross-worker login throttling and operational disaster recovery remain unverified. The API runner only allows approved public HTTPS endpoints. A test-only HTTPX transport maps one named fixture to an independent loopback server. There is no localhost exception in production. Input filtering and pattern scans cannot guarantee detection of every secret.
+
+Before production use, test restore of protected PostgreSQL backups on a separate server, verify data and sequence values, and establish recovery targets. SQLite transfer and rollback tests do not cover PostgreSQL point-in-time recovery. The retained pre-cutover SQLite file does not include subsequent PostgreSQL writes.
+
 This development version is intended for a trusted local machine. Admins have access to every project. Keep local servers on loopback, protect database files and backups, and review CSV files before sharing. Server-side session and membership checks apply independently of the UI.
 
-The UI loads project data into memory, and reports are assembled in memory. The application records manual runs and does not execute tests against a target system.
+The UI loads project data into memory, and reports are assembled in memory. API execution requires a reviewed case and an authorized target. Browser automation of external systems is outside scope.
 
-Planned work includes PostgreSQL migration, automated API testing, duplicate detection and regression impact analysis.
+Requirement history and plan items are stored as JSON per requirement. This is intended for small projects. Review project access and archive policy before scaling.

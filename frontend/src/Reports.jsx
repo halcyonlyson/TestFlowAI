@@ -35,7 +35,7 @@ function Chart({ title, group, index }) {
   );
 }
 
-function Dashboard({ data: d }) {
+function Dashboard({ data: d, project }) {
   const { PASS, FAIL, BLOCKED } = d.results;
   const executed = total(d.results);
   const cards = [
@@ -74,6 +74,8 @@ function Dashboard({ data: d }) {
           Requirements <b>{d.requirements}</b>
           <ArrowRight />
         </a>
+        <a href="#/traceability">Stale results <b>{d.stale_results}</b></a>
+        <a href={href(0, project.id)}>Regression pending <b>{d.regression_pending}</b></a>
         <a href="#/bugs" title="Open, in progress or reopened">
           Open bugs <b>{d.open_bugs}</b>
           <ArrowRight />
@@ -95,7 +97,7 @@ function Run({ run }) {
       <a className="relation" href={href(3, run.id)}>
         {code(3, run.id)} <Badge value={run.result} />
       </a>
-      <small>{date(run.executed_at)}</small>
+      <small>v{run.requirement_revision} / {date(run.executed_at)}</small>
       {run.bugs.map((b) => (
         <a key={b.id} href={href(4, b.id)} title={b.title} className="relation">
           {code(4, b.id)} <Badge value={b.status} />
@@ -173,12 +175,14 @@ function Matrix({ rows }) {
                 {code(1, r.requirement_id)} ·{" "}
                 {r.covered ? "Covered" : "Not covered"}
               </small>
-              {r.requirement}
+              {r.requirement} (v{r.revision})
             </a>,
             r.case_id ? (
               <a className="record" href={href(2, r.case_id)}>
                 <small>{code(2, r.case_id)}</small>
                 {r.case_title}
+                {r.regression_pending && <small>Regression pending</small>}
+                {r.stale_count > 0 && <small>{r.stale_count} stale</small>}
               </a>
             ) : (
               "No test cases"
@@ -200,7 +204,7 @@ function Matrix({ rows }) {
                 {r.history.map((x) => (
                   <div key={x.id}>
                     <small>
-                      {x.matches_content ? "History" : "Outdated content"}
+                      {x.stale ? "Stale result" : x.matches_content ? "History" : "Outdated content"}
                     </small>
                     <Run run={x} />
                   </div>
@@ -297,7 +301,7 @@ export default function Reports({ page, project }) {
         </button>
       </div>
       {error && <ErrorBox message={error} />}
-      {dashboard ? <Dashboard data={data} /> : <Matrix rows={data} />}
+      {dashboard ? <Dashboard data={data} project={project} /> : <Matrix rows={data} />}
     </>
   );
 }

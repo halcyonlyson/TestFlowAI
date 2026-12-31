@@ -1,0 +1,15 @@
+.api-panel { padding: 1.25rem; font-size: .9rem; }
+.api-panel, .api-panel fieldset, .api-panel form, .api-panel label {
+  display: grid; gap: .85rem; min-width: 0;
+}
+.api-panel label { gap: .35rem; font-weight: 600; }
+.api-panel p { color: #52647a; }
+.api-panel [role="alert"] { color: #b42318; }
+.api-panel :is(input, textarea, select) {
+  min-width: 0; width: 100%; padding: .6rem .7rem; border-radius: .5rem;
+  border: 1px solid #cbd5e1; background: white; font-weight: 400;
+}
+.api-panel textarea { font-family: monospace; resize: vertical; }
+.api-line { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.api-line > :not(button,b) { flex: 1 1 11rem; min-width: 0; }
+.api-panel form button { justify-self: start; }

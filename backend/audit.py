@@ -15,9 +15,11 @@ def changes_for(row):
     for column in state.mapper.column_attrs:
         name = column.key
         history = state.attrs[name].history
-        if not history.has_changes() or name in {"id", "version", "snapshot"}:
+        if not history.has_changes() or name in {"id", "version", "snapshot", "content_revision", "regression_key"}:
             continue
-        if name == "password_hash":
+        if name == "api_result" and getattr(row, name):
+            changes["automated"] = True
+        elif name == "password_hash":
             changes["credentials_changed"] = True
         elif name in TRACK_VALUES:
             changes[name] = {"from": history.deleted[0] if history.deleted else None,

@@ -1,6 +1,5 @@
 """Create the first administrator from an interactive terminal."""
 
-import os
 import sys
 import warnings
 from getpass import GetPassWarning, getpass
@@ -19,7 +18,7 @@ from .models import User
 def main():
     if not sys.stdin.isatty():
         raise SystemExit("Use an interactive terminal for bootstrap.")
-    engine = make_engine(os.getenv("DATABASE_PATH", "testflow.sqlite3"))
+    engine = make_engine()
     try:
         initialize(engine)
         with Session(engine) as db:

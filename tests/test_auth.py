@@ -23,8 +23,9 @@ def password():
 
 
 @pytest.fixture
-def admin(tmp_path, password):
-    with admin_client(create_app(tmp_path / "auth.sqlite3"), password) as client:
+def admin(tmp_path, password, request):
+    target = request.getfixturevalue("pg").url if getattr(request, "param", None) else tmp_path / "auth.sqlite3"
+    with admin_client(create_app(target), password) as client:
         yield client
 
 

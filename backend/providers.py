@@ -58,6 +58,9 @@ class OpenAIProvider:
             "response_format": {"type": "json_object"},
             "max_completion_tokens": 4096,
         }
+        return await self.complete_json(body)
+
+    async def complete_json(self, body):
         async with httpx.AsyncClient(timeout=self.timeout, trust_env=False) as client:
             response = await client.post(
                 "https://api.openai.com/v1/chat/completions",
@@ -84,9 +87,7 @@ def get_provider(timeout: float) -> Provider:
     raise HTTPException(503, "Unsupported AI_PROVIDER")
 
 
-async def generate_cases(title: str, description: str, count: int) -> list[CaseContent]:
-    if len(title) + len(description) > 6000:
-        raise HTTPException(422, "Requirement exceeds 6000 characters")
+def provider_timeout() -> float:
     try:
         timeout = float(os.getenv("AI_TIMEOUT_SECONDS", "20"))
         if not 0 < timeout <= 60:
@@ -94,6 +95,13 @@ async def generate_cases(title: str, description: str, count: int) -> list[CaseC
     except ValueError:
         raise HTTPException(503, "Invalid AI_TIMEOUT_SECONDS") from None
 
+    return timeout
+
+
+async def generate_cases(title: str, description: str, count: int) -> list[CaseContent]:
+    if len(title) + len(description) > 6000:
+        raise HTTPException(422, "Requirement exceeds 6000 characters")
+    timeout = provider_timeout()
     provider = get_provider(timeout)
     try:
         raw = await asyncio.wait_for(provider.generate(title, description, count), timeout)

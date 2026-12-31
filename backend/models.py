@@ -1,6 +1,7 @@
+from uuid import uuid4
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, UniqueConstraint, event
+from sqlalchemy import BigInteger, Index, JSON, CheckConstraint, ForeignKey, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -22,11 +23,12 @@ class Session(Base):
 
     token_hash: Mapped[str] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    expires_at: Mapped[int] = mapped_column(index=True)
+    expires_at: Mapped[int] = mapped_column(BigInteger, index=True)
 
 
 class Project(Base):
     __tablename__ = "projects"
+    api_targets: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
@@ -35,6 +37,11 @@ class Project(Base):
 
 class Requirement(Base):
     __tablename__ = "requirements"
+    revisions: Mapped[list | None] = mapped_column(JSON(none_as_null=True), deferred=True)
+
+    @property
+    def revision(self):
+        return len(self.revisions or []) or 1
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
@@ -44,6 +51,9 @@ class Requirement(Base):
 
 class TestCase(Base):
     __tablename__ = "test_cases"
+    regression_key: Mapped[str] = mapped_column(default=lambda: uuid4().hex)
+    content_revision: Mapped[str] = mapped_column(default=lambda: uuid4().hex)
+    api_config: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     requirement_id: Mapped[int] = mapped_column(ForeignKey("requirements.id"), index=True)
@@ -56,7 +66,7 @@ class TestCase(Base):
     test_type: Mapped[str]
     source: Mapped[str]
     review_status: Mapped[str] = mapped_column(default="DRAFT")
-    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
     reviewer: Mapped[User | None] = relationship(lazy="joined")
 
     @property
@@ -85,6 +95,7 @@ class ProjectMembership(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
+    __table_args__ = (Index("ix_audit_review", "project_id", "resource_type", "resource_id", "action"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
@@ -106,7 +117,10 @@ def immutable_audit(*_):
 
 class Execution(Base):
     __tablename__ = "executions"
-    __table_args__ = (CheckConstraint("result IN ('PASS', 'FAIL', 'BLOCKED')"),)
+    requirement_revision: Mapped[int] = mapped_column(default=1, server_default="1")
+    api_result: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    __table_args__ = (CheckConstraint("result IN ('PASS', 'FAIL', 'BLOCKED')"),
+                      Index("ix_executions_api_rate", "executed_by_id", "executed_at"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     test_case_id: Mapped[int] = mapped_column(ForeignKey("test_cases.id"), index=True)
@@ -115,7 +129,7 @@ class Execution(Base):
     notes: Mapped[str]
     executed_at: Mapped[str] = mapped_column(default=utc_now)
     snapshot: Mapped[dict] = mapped_column(JSON)
-    executed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    executed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
     executor: Mapped[User | None] = relationship(lazy="joined")
 
     @property

@@ -4,6 +4,7 @@ from io import StringIO
 from fastapi import APIRouter, Response
 from sqlalchemy import select
 
+from .impact import project_state, progress
 from .models import Bug, Execution, Project, Requirement, TestCase
 from .routers import DB, Key
 from .schemas import CaseInput
@@ -14,6 +15,7 @@ router = APIRouter(prefix="/projects/{key}", tags=["Reports"])
 
 def matrix(db, key):
     find(db, Project, key)
+    revisions, active, cutoffs = project_state(db, key)
     query = (
         select(Requirement, TestCase, Execution, Bug)
         .outerjoin(TestCase, TestCase.requirement_id == Requirement.id)
@@ -37,8 +39,17 @@ def matrix(db, key):
                 "requirement_id": req.id, "requirement": req.title,
                 "case_id": pair[1], "case_title": case.title if case else None,
                 "review_status": case.review_status if case else None,
-                "current": None, "history": [],
+                "current": None, "history": [], "revision": revisions[req.id],
+                "impacts": [], "regression_pending": False, "stale_count": 0,
             }
+            cutoff = 0
+            if case:
+                cutoff = cutoffs[case.regression_key]
+                row["impacts"] = [
+                    {k: v for k, v in item.items() if k not in ("identity", "cutoff")}
+                    for item in active[case.regression_key].values()
+                    if item["kind"] != "DIRECT" or item["requirement_id"] == req.id
+                ]
             rows.append(row)
             last_id = None
         if not run:
@@ -47,13 +58,19 @@ def matrix(db, key):
             last_id = run.id
             matches = all(run.snapshot.get(k) == getattr(case, k)
                           for k in CaseInput.model_fields)
+            if run.api_result:
+                matches = matches and run.api_result["revision"] == (case.api_config or {}).get("revision")
+            stale = run.requirement_revision != row["revision"] or run.id <= cutoff
+            if stale:
+                row["stale_count"] += 1
             item = {
+                "stale": stale, "requirement_revision": run.requirement_revision,
                 "id": run.id, "result": run.result, "executed_at": run.executed_at,
                 "title": run.snapshot["title"], "actual_result": run.actual_result,
                 "expected_result": run.snapshot["expected_result"], "notes": run.notes,
                 "matches_content": matches, "bugs": [],
             }
-            if approved and matches and row["current"] is None:
+            if approved and matches and not stale and row["current"] is None:
                 row["current"] = item
             else:
                 row["history"].append(item)
@@ -61,6 +78,11 @@ def matrix(db, key):
             item["bugs"].append({"id": bug.id, "title": bug.title,
                                  "status": bug.status, "severity": bug.severity})
     for row in rows:
+        for impact in row["impacts"]:
+            state = progress(impact, row["current"])
+            impact["regression_status"] = state
+            if state in ("NEEDS_REVIEW", "RETEST"):
+                row["regression_pending"] = True
         row["covered"] = row["requirement_id"] in covered
     return rows
 
@@ -91,6 +113,8 @@ def dashboard(key: Key, db: DB):
                     severity[bug["severity"]] += 1
     executed = sum(results.values())
     return {
+        "stale_results": sum(row["stale_count"] for row in rows),
+        "regression_pending": sum(row["regression_pending"] for row in rows),
         "requirements": len(requirements), "covered_requirements": len(covered),
         "test_cases": reviews, "results": results, "bugs_by_status": statuses,
         "bugs_by_severity": severity,
@@ -136,7 +160,7 @@ def export(db, key, trace):
             writer.writerow(map(safe_cell, base + [None] * 8))
         for run in runs:
             scope = "Current" if run is row["current"] else (
-                "History" if run["matches_content"] else "Outdated")
+                "Stale" if run["stale"] else "History" if run["matches_content"] else "Outdated")
             fields = base + [run["id"], run["result"], scope, run["executed_at"]]
             if trace:
                 for bug in run["bugs"] or [{}]:

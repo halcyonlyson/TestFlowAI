@@ -80,6 +80,8 @@ class ExecutionOutput(ExecutionInput):
     id: int
     executed_at: datetime
     snapshot: CaseOutput
+    requirement_revision: int
+    api_result: dict | None = None
     executed_by_id: int | None = None
     executed_by: str | None = None
 

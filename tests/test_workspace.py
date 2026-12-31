@@ -24,9 +24,10 @@ def post(client, path, **body):
 
 
 @pytest.fixture
-def group(tmp_path, monkeypatch):
+def group(tmp_path, monkeypatch, request):
+    target = request.getfixturevalue("pg").url if getattr(request, "param", None) else tmp_path / "team.sqlite3"
     monkeypatch.setenv("AI_PROVIDER", "mock")
-    with admin_client(create_app(tmp_path / "team.sqlite3")) as admin:
+    with admin_client(create_app(target)) as admin:
         for i in (1, 2):
             post(admin, "/projects", name=f"Project {i}")
             post(admin, "/requirements", project_id=i, title=f"Requirement {i}")
@@ -203,7 +204,10 @@ def test_audit_scope_redaction_and_immutability(group):
 def test_audit_failure_rolls_back(group):
     admin, lead, tester = group
     with admin.app.state.engine.begin() as conn:
-        conn.execute(text("""CREATE TRIGGER reject_audit BEFORE INSERT ON audit_logs
+        if conn.dialect.name == "postgresql":
+            conn.exec_driver_sql("ALTER TABLE audit_logs ADD CHECK (false) NOT VALID")
+        else:
+            conn.execute(text("""CREATE TRIGGER reject_audit BEFORE INSERT ON audit_logs
             BEGIN SELECT RAISE(ABORT, 'forced failure'); END"""))
     assert tester.post("/requirements/1/generate-test-cases", json={"count": 3}).status_code == 409
     assert len(admin.get("/test-cases").json()) == 2

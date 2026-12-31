@@ -1,0 +1,92 @@
+name: TestFlow CI
+
+on:
+  push:
+    branches: [main, develop/v1]
+  pull_request:
+    branches: [main, develop/v1]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: tf_ci
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_DB: testflow_v13_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U tf_ci -d testflow_v13_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      AI_PROVIDER: mock
+      OPENAI_API_KEY: ""
+      TF_CI: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Reject private files and embedded credentials
+        run: |
+          if git ls-files | grep -Ev '^(frontend|backend)/[.]env[.]example$' | grep -Eq '(^|/)([.]env([.].*)?|credentials[^/]*[.]json|[.]npmrc|secrets/.*|.*[.](pem|p12|key|db|sqlite3?))$'; then
+            echo "::error::Unexpected private file"
+            exit 1
+          fi
+          if git grep -qIE -- '-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----|gh[pousr]_[[:alnum:]]{30,}|AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{32,}'; then
+            echo "::error::Possible credential detected"
+            exit 1
+          fi
+      - name: Install backend and verify dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt
+          python -m pip check
+          python -m pip freeze > "$RUNNER_TEMP/resolved.txt"
+      - name: Migrate empty PostgreSQL database
+        env:
+          DATABASE_URL: postgresql+psycopg://tf_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/testflow_v13_test
+        run: |
+          export PGPASSWORD="ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "::add-mask::$PGPASSWORD"
+          python -m alembic upgrade head
+          python -m alembic check
+      - name: SQLite regression and PostgreSQL integration
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://tf_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/testflow_v13_test
+        run: |
+          export PGPASSWORD="ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "::add-mask::$PGPASSWORD"
+          python -m pytest -q --tb=short --junitxml="$RUNNER_TEMP/results.xml"
+          python - "$RUNNER_TEMP/results.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1])
+          if root.findall(".//skipped") or not root.findall(".//testcase"):
+              sys.exit("CI requires a full run without skips")
+          PY
+      - name: Production frontend
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Audit frontend dependencies
+        working-directory: frontend
+        run: npm audit --audit-level=moderate
+      - name: Audit resolved Python packages
+        run: |
+          python -m pip install pip-audit
+          python -m pip_audit --disable-pip --no-deps -r "$RUNNER_TEMP/resolved.txt"

@@ -7,7 +7,7 @@ Mục tiêu trong khoảng một ngày là demo quy trình quản lý kiểm th�
 ## Kiến trúc dự kiến
 
 - React, Vite và Tailwind CSS cung cấp giao diện theo dự án. Giao diện gọi API JSON của FastAPI và tải CSV từ backend.
-- Backend Python dùng Pydantic để kiểm tra dữ liệu và SQLAlchemy để lưu vào SQLite cục bộ. Backend kiểm tra trạng thái và quan hệ giữa các bản ghi trước khi ghi.
+- Backend Python dùng Pydantic để kiểm tra dữ liệu và SQLAlchemy để lưu vào PostgreSQL hoặc SQLite cục bộ. Backend kiểm tra trạng thái và quan hệ giữa các bản ghi trước khi ghi.
 - Mock AI mặc định sinh dữ liệu xác định, chạy ngoại tuyến. Bộ tích hợp OpenAI API dùng cùng cấu trúc đầu ra và được kiểm thử bằng phản hồi giả lập. Không dùng khóa thật.
 - Pytest kiểm tra logic nội bộ với dữ liệu cô lập.
 
@@ -52,7 +52,7 @@ API trả phần trăm làm tròn đến hai chữ số thập phân. Mẫu số
 
 ## Kế hoạch nâng cấp V1
 
-V1.0 chuẩn bị nâng cấp từ tag `v0.1.0` trên nhánh `develop/v1`. V1.1 triển khai xác thực và phân quyền cấp hệ thống. V1.2 bổ sung thành viên dự án và nhật ký. Các mục từ V1.3 vẫn thuộc kế hoạch.
+V1.0 chuẩn bị nâng cấp từ tag `v0.1.0` trên nhánh `develop/v1`. V1.1 triển khai xác thực và phân quyền cấp hệ thống. V1.2 bổ sung thành viên dự án và nhật ký. V1.3 hỗ trợ PostgreSQL. V1.4 hỗ trợ kiểm thử API tự động. V1.5 gợi ý ca trùng lặp. V1.6 phân tích tác động từ nội dung yêu cầu. V1.7 kiểm thử tích hợp, rà soát bảo mật và CI.
 
 | Mốc | Phạm vi | Điều kiện nghiệm thu dự kiến |
 | --- | --- | --- |
@@ -102,6 +102,42 @@ Ma trận này thay thế giới hạn tạm thời của V1.1. Vai trò vẫn t
 - `GET /audit-logs` lọc theo project_id, actor_id, resource_type, resource_id và action. QA Lead chỉ thấy sự kiện Project, Requirement, Test Case, Execution và Bug thuộc phạm vi hiện tại. Chỉ Admin thấy sự kiện tài khoản và membership. Không có API sửa hoặc xóa nhật ký.
 - Bảng `audit_logs` lưu actor_id, action, resource_type, resource_id, project_id nếu có, timestamp và metadata. Bootstrap ban đầu không có người đăng nhập. Chỉ ghi tên trường thay đổi cùng giá trị được phép như ID liên kết, vai trò, trạng thái và ưu tiên. Không ghi văn bản nghiệp vụ, bí mật hoặc giá trị xác thực. Giao dịch thất bại khi ghi nhật ký phải hoàn tác thay đổi tương ứng.
 - Khởi động bổ sung khóa ngoại nullable reviewed_by_id trên test_cases và executed_by_id trên executions nếu chưa có. Dòng cũ để null. Khi sửa nội dung ca, xóa người duyệt hiện tại và giữ sự kiện duyệt trước trong nhật ký. Snapshot mới có người duyệt tại thời điểm chạy. Các trường actor không tham gia so khớp nội dung cho KPI.
+
+### V1.3 — PostgreSQL và di chuyển dữ liệu
+
+- PostgreSQL dùng Psycopg 3 và Alembic. Khi DATABASE_URL trống, giữ SQLite. Ứng dụng và bootstrap kiểm tra revision PostgreSQL, không tự tạo bảng. TEST_DATABASE_URL chỉ dùng cho môi trường kiểm thử riêng.
+- Giữ chuỗi UTC ISO 8601 để bảo toàn độ chính xác và hợp đồng API, JSON cho snapshot, bước kiểm thử và thay đổi audit. Hạn phiên là số giây Unix dạng BIGINT. Giữ khóa ngoại, ràng buộc duy nhất, version và chỉ mục, bổ sung chỉ mục người duyệt và người thực thi. Audit giữ ID dự án đã xóa.
+- Khóa tư vấn PostgreSQL theo giao dịch bảo vệ kiểm tra quyền và ghi nghiệp vụ. Khóa đọc dùng chung, khóa ghi độc quyền. Giữ kiểm tra lại quyền sau khi chờ AI. Cách này ưu tiên nhất quán và giới hạn số giao dịch ghi đồng thời.
+- Dừng ghi SQLite, sao lưu, nâng cấp bản sao tạm và nhập vào schema trống. So sánh từng dòng gồm ID, hash, liên kết, lịch sử và JSON, bỏ phiên đăng nhập. Khởi động lại sequence trong cùng giao dịch, tính cả ID dự án trong audit và mốc tự tăng membership. Dry-run và lỗi phải rollback. Chỉ chuyển runtime khi được xác nhận.
+
+### V1.4 — Automated API Testing
+
+- Alembic v14 thêm danh sách endpoint cho Project, cấu hình có revision cho Test Case và chi tiết API cho Execution. Giữ nguyên bản ghi thủ công, dùng chung lịch sử, dashboard, báo cáo và audit. Kết quả API của cấu hình cũ ở lại lịch sử khi đổi revision.
+- ADMIN đặt danh sách HTTPS host/path chính xác theo dự án. Thành viên cấu hình GET/POST/PUT/PATCH/DELETE, headers công khai, query, JSON body và 1–20 assertion. Khi sửa, xóa người duyệt và chuyển DRAFT. ADMIN hoặc QA_LEAD có quyền dự án duyệt. Chỉ chạy APPROVED đúng revision, kiểm tra lại membership và endpoint. Ngoài GET phải xác nhận từng lần.
+- Kiểm tra mã HTTP, thời gian tối đa, JSON hợp lệ, trường JSON bằng giá trị chỉ định và chuỗi con. Tất cả đạt là PASS, có sai lệch là FAIL, lỗi môi trường hoặc giới hạn khi chạy là BLOCKED. Lưu snapshot ca, revision, method, mã HTTP, thời gian và kết quả từng assertion. Không lưu phản hồi thô hoặc giá trị bí mật trong lịch sử, audit và báo cáo.
+- HTTPX chỉ gọi IP công khai đã ghim sau phân giải DNS, xác minh TLS theo hostname, không dùng proxy môi trường hoặc theo redirect. Chỉ dùng fixture công khai. Giới hạn 5 giây, request 16 KiB, response 64 KiB, 10 lần chạy đã ghi nhận mỗi tài khoản mỗi phút. Không tự chạy lại yêu cầu ghi.
+
+### V1.5 — AI Duplicate Detection
+
+- So sánh title, description, preconditions, test_steps và expected_result trong cùng dự án có quyền, loại chính ca đang xét. GET /test-cases/{id}/duplicates hỗ trợ ngưỡng 0–1 mặc định 0,75 và summary cho cảnh báo khi tạo, sửa, sinh ca. Xét tối đa 100 ca khác mới nhất theo ID và trả tối đa 10 ứng viên kèm lý do, phương pháp, điểm và nội dung.
+- Offline so sánh chính xác sau chuẩn hóa Unicode NFKC, chữ hoa/thường và khoảng trắng. So khớp gần dùng TF-IDF/cosine trên từng cặp theo trường, tối đa 512 token đầu mỗi trường. Trọng số lần lượt 30/10/5/25/30, bỏ trường trống cả hai phía. Điểm từ vựng cao vẫn có thể khác mục tiêu.
+- ADMIN hoặc QA_LEAD được phân quyền có thể yêu cầu OpenAI đánh giá ngữ nghĩa riêng qua POST /test-cases/{id}/duplicates/{other}/semantic. Chỉ sau xác nhận chia sẻ dữ liệu công khai, tối đa 6.000 ký tự JSON, lọc dữ liệu nhạy cảm và kiểm tra Pydantic. Kiểm tra lại quyền và revision sau khi chờ. Không tự gửi dữ liệu khi quét hoặc lưu, không dùng kết quả AI thay quyết định QA.
+- POST /test-cases/{id}/duplicates/{other}/review cho ADMIN hoặc QA_LEAD ghi duplicate hoặc dismiss vào Audit Log. Quyết định gắn cặp ID theo thứ tự tăng dần, có hiệu lực hai chiều, không sửa, xóa hoặc gộp ca. Alembic v15 thêm content_revision và chỉ mục tra cứu. Từ chối review cũ khi nội dung hoặc quyết định đã thay đổi. TESTER chỉ xem và quét trong dự án được giao.
+
+### V1.6 — Regression Impact Analysis
+
+- Lưu revision theo yêu cầu gồm số thứ tự, title/description trước và sau, actor và thời gian UTC. Nội dung không đổi sau kiểm tra đầu vào không tạo revision. Dữ liệu trước v16 là mốc 1, không suy đoán tác giả hoặc thời điểm cũ.
+- Mỗi thay đổi tạo kế hoạch. Direct gồm mọi ca liên kết, HIGH nếu priority HIGH, còn lại MEDIUM. Potential dùng TF-IDF/cosine giữa từ thêm/bớt kèm ngữ cảnh và 5 trường ca khác trong cùng dự án, tối đa 100 ca gần nhất và 10 đề xuất từ 0,18. HIGH từ 0,65 với priority HIGH, MEDIUM từ 0,35 nếu chưa HIGH, còn lại LOW. Điểm đo trùng từ vựng, không biểu thị xác suất.
+- Mọi thành viên được phép xem. ADMIN hoặc QA_LEAD được phân quyền xác nhận/loại đề xuất đang chờ. Lưu quyết định, thời điểm và actor trong kế hoạch và Audit Log. Phiên bản đề xuất mới cho cùng cặp thay thế bản cũ. Tùy chọn OpenAI chỉ khi QA đồng ý chia sẻ dữ liệu công khai, kiểm tra Pydantic và xác minh lại quyền. Không tự chạy, tự xác nhận hoặc thay đổi trạng thái duyệt ca.
+- Execution gắn revision yêu cầu lúc ghi. Direct khiến kết quả của revision cũ hết hiệu lực. Với Potential chỉ khi xác nhận mới loại các lần chạy đã có khỏi kết quả hiện hành. Retest hoàn thành với PASS hoặc FAIL còn hiệu lực, BLOCKED vẫn cần chạy lại. Dashboard đếm số lần chạy stale và số ca duy nhất đang chờ. Traceability giữ snapshot, lỗi và lịch sử.
+- API gồm lịch sử theo yêu cầu, kế hoạch theo dự án, review và đánh giá ngữ nghĩa theo đề xuất. Alembic v16 bổ sung revisions, regression_key và requirement_revision. Chỉ phân tích dữ liệu nghiệp vụ trong TestFlow AI.
+
+### V1.7 — CI, bảo mật và kiểm thử tích hợp
+
+- TestFlow CI chạy trên push và pull request vào main hoặc develop/v1, quyền đọc, Python 3.13, Node 22, PostgreSQL 18 riêng, thông tin kết nối tạm và Mock AI. Không sử dụng secrets runtime, không triển khai CD.
+- Kiểm tra tệp nhạy cảm, cài sạch, pip check, Alembic upgrade/check, SQLite và PostgreSQL, migration cũ có dữ liệu, frontend build, pip-audit và npm audit. Không chấp nhận bỏ qua test trong CI.
+- Kiểm thử xuyên suốt từ sinh ca tới duyệt, lỗi, sửa yêu cầu, xác nhận kế hoạch và retest. Đối chiếu giới hạn truy cập dự án, phiên, CSRF, CORS, cookie production, SSRF, lọc dữ liệu nhạy cảm, CSV và validation. Chỉ ánh xạ endpoint fixture cụ thể sang HTTP server cục bộ trong test transport.
+- Chrome desktop và responsive là bước xác minh local. Phân biệt kết quả kiểm thử phần mềm với nghiệm thu trên An’s Pet, HTTPS thực tế và diễn tập phục hồi PostgreSQL.
 
 ### Rủi ro tương thích và bảo toàn MVP
 

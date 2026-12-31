@@ -7,9 +7,10 @@ from threading import Lock
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import HTTPException
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
+from .database import begin_transaction
 from .models import Session, User
 from .audit import changes_for, log_event
 
@@ -51,7 +52,7 @@ def csrf(raw):
 
 def create_user(db, data, *, bootstrap=False, actor_id=None):
     digest = hasher.hash(data.password.get_secret_value())
-    db.execute(text("BEGIN IMMEDIATE"))
+    begin_transaction(db)
     if bootstrap and (data.role != "ADMIN" or db.scalar(select(User.id).limit(1)) is not None):
         raise HTTPException(409, "Bootstrap requires an empty user table")
     if not bootstrap:
@@ -73,7 +74,7 @@ def create_user(db, data, *, bootstrap=False, actor_id=None):
 
 def update_user(db, key, data, actor_id):
     digest = hasher.hash(data.password.get_secret_value()) if data.password else None
-    db.execute(text("BEGIN IMMEDIATE"))
+    begin_transaction(db)
     # Serialize concurrent admin changes so two admins cannot disable each other.
     actor = db.get(User, actor_id)
     if not actor or not actor.is_active or actor.role != "ADMIN":
@@ -112,7 +113,7 @@ def login(db, data, previous, ttl):
     # Recheck after the expensive hash, under the SQLite writer lock.
     key = user.id
     db.rollback()
-    db.execute(text("BEGIN IMMEDIATE"))
+    begin_transaction(db)
     user = db.get(User, key)
     if user is None or not user.is_active or user.password_hash != digest:
         raise denied
