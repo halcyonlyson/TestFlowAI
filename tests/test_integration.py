@@ -120,4 +120,4 @@ def test_upgrade_populated_v13(pg):
             FROM executions WHERE id=31""").one() == (1, "Case", None)
         assert conn.exec_driver_sql("""SELECT length(content_revision),length(regression_key),
             api_config FROM test_cases WHERE id=21""").one() == (32,32,None)
-        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "v16"
+        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "v21"

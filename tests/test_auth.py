@@ -55,7 +55,9 @@ def test_upgrade_existing_sqlite(tmp_path):
     engine.dispose()
     with admin_client(create_app(path)) as client:
         assert set(inspect(client.app.state.engine).get_table_names()) == tables | {
-            "users", "sessions", "project_memberships", "audit_logs"}
+            "users", "sessions", "project_memberships", "audit_logs", "bug_evidence",
+            "test_suites", "test_suite_cases", "test_runs", "test_run_cases", "bug_comments",
+            "environments"}
         assert client.get("/projects/7").json()["name"] == "Existing"
         assert client.get("/requirements/11").json() == {
             "id": 11, "project_id": 7, "title": "Original", "description": "Keep"

@@ -6,9 +6,17 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from .database import begin_transaction
-from .models import Bug, Execution, Project, ProjectMembership, Requirement, Session, TestCase, User
+from .models import (Bug, BugEvidence, Execution, Project, ProjectMembership, Requirement,
+                     BugComment, Environment, Session, TestCase, TestRun, TestRunCase, TestSuite, TestSuiteCase, User)
 
 PARENTS = {
+    BugEvidence: (Bug, BugEvidence.bug_id),
+    BugComment: (Bug, BugComment.bug_id),
+    TestSuiteCase: (TestSuite, TestSuiteCase.suite_id),
+    TestRunCase: (TestRun, TestRunCase.run_id),
+    TestSuite: (Project, TestSuite.project_id),
+    TestRun: (Project, TestRun.project_id),
+    Environment: (Project, Environment.project_id),
     Bug: (Execution, Bug.execution_id),
     Execution: (TestCase, Execution.test_case_id),
     TestCase: (Requirement, TestCase.requirement_id),

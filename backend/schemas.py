@@ -102,8 +102,143 @@ class BugOutput(BugInput):
     status: BugStatus
     created_at: datetime
     updated_at: datetime
+    assigned_to_id: int | None = None
+    assigned_to: str | None = None
+    assigned_by_id: int | None = None
+    assigned_by: str | None = None
+    assigned_at: datetime | None = None
+
+
+class BugCommentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class BugCommentOutput(BugCommentInput):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    bug_id: int
+    author_id: int
+    author_username: str | None = None
+    created_at: datetime
+
+
+class BugAssignmentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: ParentId | None = None
 
 
 class StatusChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: BugStatus
+
+
+class EvidenceOutput(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    bug_id: int
+    original_filename: str
+    media_type: str
+    size_bytes: int
+    sha256: str
+    uploaded_by_id: int
+    uploaded_by: str | None = None
+    uploaded_at: datetime
+
+
+class SuiteInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project_id: ParentId
+    name: Label
+    description: str = Field(default="", max_length=2000)
+
+
+class SuiteOutput(SuiteInput):
+    id: int
+    created_by_id: int
+    created_at: datetime
+    updated_at: datetime
+    case_ids: list[int] = []
+
+
+class SuiteCaseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    test_case_id: ParentId
+
+
+class RunInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project_id: ParentId
+    name: Label
+    suite_id: ParentId | None = None
+    environment_id: ParentId | None = None
+    test_case_ids: list[ParentId] = Field(default_factory=list, max_length=500)
+
+
+class RunCaseOutput(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    test_case_id: int
+    snapshot: CaseOutput
+    result: Literal["NOT_RUN", "PASS", "FAIL", "BLOCKED"]
+    execution_id: int | None = None
+    recorded_by_id: int | None = None
+    recorded_at: datetime | None = None
+    assigned_to_id: int | None = None
+    assigned_to: str | None = None
+    assigned_by_id: int | None = None
+    assigned_at: datetime | None = None
+
+
+class RunOutput(BaseModel):
+    id: int
+    project_id: int
+    suite_id: int | None = None
+    environment_id: int | None = None
+    environment_snapshot: dict | None = None
+    name: str
+    status: Literal["PLANNED", "RUNNING", "COMPLETED", "CANCELLED"]
+    created_by_id: int
+    created_at: datetime
+    updated_at: datetime
+    cases: list[RunCaseOutput] = []
+
+
+class RunStatusChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["PLANNED", "RUNNING", "COMPLETED", "CANCELLED"]
+
+
+class RunResultInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    result: Literal["PASS", "FAIL", "BLOCKED"]
+    actual_result: ResultText
+    notes: str = Field(default="", max_length=2000)
+
+
+class EnvironmentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project_id: ParentId
+    name: Label
+    kind: Literal["DEV", "TEST", "STAGING", "PROD"]
+    base_url: str = Field(min_length=8, max_length=255)
+    version: Label
+    active: bool = True
+    description: str = Field(default="", max_length=2000)
+
+
+class EnvironmentOutput(EnvironmentInput):
+    id: int
+    created_by_id: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class EnvironmentActiveChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    active: bool
+
+
+class AssignmentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: ParentId | None = None

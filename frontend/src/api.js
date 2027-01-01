@@ -16,6 +16,28 @@ export function setCsrf(token) {
   csrf = token;
 }
 
+export const apiBase = base;
+
+export async function uploadEvidence(bugId, file, token = csrf) {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(base + `/bugs/${bugId}/evidence`, {
+    method: "POST", credentials: "include", headers: { "X-CSRF-Token": token },
+    body: form, signal: AbortSignal.timeout(75000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.detail || `Upload failed (${response.status}).`);
+  return result;
+}
+
+export async function fetchEvidence(bugId, evidenceId) {
+  const response = await fetch(base + `/bugs/${bugId}/evidence/${evidenceId}`, {
+    credentials: "include", signal: AbortSignal.timeout(75000),
+  });
+  if (!response.ok) throw new Error(`Evidence download failed (${response.status}).`);
+  return URL.createObjectURL(await response.blob());
+}
+
 export async function request(path, method = "GET", data, token = csrf) {
   let response;
   try {

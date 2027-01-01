@@ -38,6 +38,10 @@ import {
   transitions,
 } from "./ui";
 import Editor from "./Editor";
+import Evidence from "./Evidence";
+import TestOperations from "./TestOperations";
+import BugCollaboration from "./BugCollaboration";
+import EnvironmentManager from "./EnvironmentManager";
 
 import Reports from "./Reports";
 import {
@@ -58,6 +62,9 @@ const reports = {
   accounts: ["Accounts", Users],
   members: ["Project Members", UserRoundPlus],
   audit: ["Audit Log", History],
+  suites: ["Test Suites", ListChecks],
+  runs: ["Test Runs", PlayCircle],
+  environments: ["Environments", FolderKanban],
 };
 const icons = [FolderKanban, FileText, ListChecks, PlayCircle, Bug];
 const parents = [
@@ -546,6 +553,8 @@ export default function App() {
         {i === 2 && <Duplicates key={"duplicates-" + r.id} id={r.id} manage={manage} />}
         {i === 2 && <ApiEditor key={r.id} row={r} refresh={refresh} />}
         {r.api_result && <ApiOutcome result={r.api_result} />}
+        {i === 4 && <Evidence key={`evidence-${r.id}`} bug={r} canDelete={manage} />}
+        {i === 4 && <BugCollaboration key={`collaboration-${r.id}`} bug={r} manage={manage} project={project} />}
         {r.snapshot && (
           <section>
             <h2>Test case snapshot</h2>
@@ -683,6 +692,10 @@ export default function App() {
             <ProjectMembers key={project?.id} project={project} />
           ) : path === "audit" ? (
             <AuditLog key={project?.id} project={project} admin={admin} />
+          ) : path === "suites" || path === "runs" ? (
+            <TestOperations key={path + project?.id} project={project} cases={data[2]} mode={path} manage={manage} />
+          ) : path === "environments" ? (
+            <EnvironmentManager key={project?.id} project={project} manage={manage} />
           ) : path === "accounts" ? (
             <Accounts />
           ) : report ? (

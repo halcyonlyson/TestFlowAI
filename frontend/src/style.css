@@ -1,2 +1,6 @@
 @import "tailwindcss";
 @import "./workspace.css";
+ .evidence-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+ .evidence-card { border: 1px solid #dbe5f5; border-radius: 0.75rem; padding: 0.75rem; background: white; }
+ .evidence-card img, .evidence-card video { width: 100%; max-height: 220px; object-fit: contain; background: #f4f7fb; border-radius: 0.5rem; }
+ .evidence-card small { display: block; color: #64748b; margin: 0.35rem 0 0.75rem; }

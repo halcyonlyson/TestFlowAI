@@ -2,7 +2,8 @@ from sqlalchemy import inspect
 
 from .models import AuditLog
 
-BUSINESS = ("project", "requirement", "test_case", "execution", "bug")
+BUSINESS = ("project", "requirement", "test_case", "execution", "bug", "bug_evidence",
+            "test_suite", "test_suite_case", "test_run", "test_run_case", "bug_comment", "environment")
 # Only field names and explicitly enumerated non-sensitive values enter the log.
 TRACK_VALUES = {"role", "is_active", "review_status", "status", "result",
                 "priority", "severity", "source", "requirement_id",
