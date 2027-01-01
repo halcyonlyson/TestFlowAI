@@ -63,7 +63,7 @@ V1.0 chuẩn bị nâng cấp từ tag `v0.1.0` trên nhánh `develop/v1`. V1.1 
 | V1.5 | AI Duplicate Detection | Gợi ý ca có khả năng trùng trong dự án được phép truy cập. QA quyết định xử lý, không tự xóa hay gộp. |
 | V1.6 | Regression Impact Analysis | Từ thay đổi yêu cầu, chỉ ra ca liên quan và lý do đề xuất chạy lại. Không làm thay đổi snapshot hoặc trạng thái duyệt. |
 | V1.7 | CI/CD, Security & Integration Testing | Tự động kiểm tra build, hồi quy, phân quyền, cách ly dự án và migration trên môi trường kiểm thử. Không đưa secrets vào log hoặc artifact. |
-| V1.8 | Portfolio & Release | Đối chiếu tiêu chí V1, cập nhật hướng dẫn, ảnh và kết quả đã xác minh. Ghi rõ giới hạn, cách nâng cấp và khôi phục trước khi phát hành. |
+| V1.8 | Portfolio & Release | Cập nhật README, ảnh demo, kết quả, giới hạn, nâng cấp và khôi phục. Chỉ hợp nhất khi CI đúng SHA develop/v1 thành công và main không xung đột. Chỉ gắn v1.0.0 sau CI thành công trên main. Giữ v0.1.0 và đối chiếu SHA local/remote. |
 
 ### V1.1 — Xác thực và phân quyền hệ thống
 

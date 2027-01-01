@@ -1,20 +1,20 @@
 # TestFlow AI
 
-**Development branch · V1.7 integration testing and continuous integration.** The original local MVP remains available at tag `v0.1.0`. This version is not production-ready. Real-world testing of An’s Pet remains limited, and the live OpenAI API has not been verified.
+**v1.0.0 · Local QA portfolio** | [215/215 tests](#verification-and-demo-scope) | [GitHub Actions SUCCESS · 0982454](https://github.com/halcyonlyson/TestFlowAI/actions/runs/53011516449) | [Original MVP](https://github.com/halcyonlyson/TestFlowAI/tree/v0.1.0)
 
-**A local test management workspace for turning requirements into reviewed test cases, manual results and traceable defects.**
+**Manage requirements, review AI-assisted drafts, run manual and API tests, and trace defects back to the version tested.**
 
 When test cases live in spreadsheets and defects live elsewhere, a passing result can outlast the steps it verified. TestFlow AI saves the exact test case with every run. After an edit, QA can inspect the old result while the dashboard shows which approved cases still need a matching run.
 
-[Quick start](#quick-start) · [Workflow](#testing-workflow) · [Architecture](#architecture) · [Verification](#verification-and-demo-scope) · [Limitations](#limitations-and-v1-direction)
+[Quick start](#quick-start) · [Workflow](#testing-workflow) · [Architecture](#architecture) · [Verification](#verification-and-demo-scope) · [Limitations](#limitations)
 
 ![Project dashboard with coverage, current outcomes and defect breakdowns](docs/screenshots/dashboard.png)
 
-*The screenshots show the v0.1.0 production build with synthetic Sample Store data. V1.1 adds sign-in and account management. The figures illustrate the reports and do not describe An’s Pet or the automated test suite.*
+*V1 production build with synthetic Sample Store records in temporary SQLite. Five of six requirements have approved cases. Four cases have runs, including one blocked run. The pass rate counts only the two passes and one failure. These figures describe neither An’s Pet nor the automated suite.*
 
 ## Quick start
 
-Tested on Windows with Python 3.13.5, Node.js 22.18.0 and npm 10.9.3. Install dependencies once, then use two PowerShell terminals starting at the repository root. The default demo runs locally without an API key.
+Tested on Windows with Python 3.13.5, Node.js 22.18.0 and npm 10.9.3. Install dependencies once, then use two PowerShell terminals starting at the repository root. The default demo runs locally without an API key. For a fresh checkout, leave DATABASE_URL unset for SQLite and use AI_PROVIDER=mock. See [configuration](#provider-and-environment-settings) for overrides. For PostgreSQL, complete the schema setup below before bootstrap.
 
 **Terminal 1 — FastAPI**
 
@@ -43,11 +43,11 @@ Open [TestFlow AI](http://localhost:5173) and sign in with the bootstrap account
 
 Run from the repository root with the backend virtual environment activated and requirements installed. Keep connection strings in the ignored `backend/.env` or a private process environment. Use the `postgresql+psycopg` scheme with URL-encoded credentials, host, port and database name. Never pass passwords on the command line. Leave DATABASE_URL blank to retain SQLite.
 
-**Local runtime after V1.3 cutover.** The backend uses `testflow_ai_db` on PostgreSQL 18.3. The separate `testflow_v13_test` database remains for tests. Keep DATABASE_URL in the ignored `backend/.env` using a dedicated login with application table access, sequence usage, read access to alembic_version and only SELECT/INSERT on audit_logs. Keep schema-owner credentials out of runtime settings. To change the connection, edit the private file locally, restart Uvicorn and check health, login and the project dashboard. Do not rerun the import on this populated database.
+**Fresh PostgreSQL installation or upgrade.** Provision a private PostgreSQL 18 database. Stop writers and back up any existing database. With a schema owner connection in DATABASE_URL, run `python -m alembic upgrade head` and `python -m alembic check` from the root (V1 head `v16`). Switch to a dedicated application role before bootstrap or startup. Grant application table access, sequence usage, read access to alembic_version and only SELECT/INSERT on audit_logs. Verify health, sign-in and project access before resuming writes.
 
-The original SQLite file remains in place. The verified pre-cutover backup is `%USERPROFILE%/TestFlowAI-backups/20261231-234607/runtime.sqlite3`. It contains 1 project, 5 requirements, 5 cases, 1 execution and no bugs or user accounts. The source predates authentication. The first admin was created after migration using interactive bootstrap. Health returned HTTP 200 and unauthenticated project access returned HTTP 401. The user confirmed successful sign-in and dashboard access in the browser. The runtime check verified Alembic revision v13 and an active admin session in PostgreSQL. The dashboard service reported 5 requirements, 5 cases and 1 execution. Restoring this snapshot alone loses any later accounts and writes. Preserve PostgreSQL and reconcile changes before rollback. Start SQLite from a separate restored copy to keep the original intact.
+For a failed PostgreSQL upgrade, keep writes disabled. Restore the pre-upgrade backup to a separate database, verify the revision, row counts, sequences and access with the matching application version, then change the private connection setting. This recovery procedure still needs a live rehearsal.
 
-For rehearsal in an isolated environment, set only TEST_DATABASE_URL to a dedicated local `testflow_v13_test` database with permission to create schemas. Run `python -m pytest -q`. Tests create and remove their own random schemas. To include the legacy snapshot check, set TF_LEGACY_COPY to an offline copy of the SQLite file. Tests use Mock AI. No existing PostgreSQL application database is required.
+For rehearsal in an isolated environment, set TEST_DATABASE_URL in the test process environment to a dedicated local `testflow_v13_test` database with permission to create schemas. Run `python -m pytest -q`. Tests create and remove their own random schemas. To include the legacy snapshot check, set TF_LEGACY_COPY to an offline copy of the SQLite file. Tests use Mock AI. No existing PostgreSQL application database is required.
 
 After explicit cutover approval, stop all writers and checkpoint SQLite. Use an empty, dedicated PostgreSQL database owned by the migration role. Set DATABASE_URL in the migration process only. Store backups in a private directory outside Git. Each backup path must be new. Backups contain sensitive account and session records.
 
@@ -62,7 +62,7 @@ The first transfer rolls back after checking all rows and sequences. Review coun
 
 On failure, keep the server stopped and inspect the target. Failed transactions roll back. Before accepting new writes, revert by clearing DATABASE_URL and pointing DATABASE_PATH at the untouched SQLite source or a verified restored copy. After new writes, reconcile changes first. Alembic downgrade to base drops tables and is for disposable tests only.
 
-## Accounts and access
+## Accounts and access (RBAC matrix)
 
 Administrators use **Accounts** to create users, change roles, reset passwords or disable accounts. An admin cannot disable or demote their own account. Password, role and active status changes revoke the affected user's sessions. Sign out revokes the current session.
 
@@ -74,6 +74,9 @@ Administrators use **Accounts** to create users, change roles, reset passwords o
 | View projects and requirements | All | Assigned | Assigned |
 | Edit project details and manage requirements | All | Assigned | No |
 | Create, edit or generate cases and record approved runs | All | Assigned | Assigned |
+| Configure authorized API targets | All | No | No |
+| Run approved API tests, inspect duplicates and view regression plans | All | Assigned | Assigned |
+| Decide duplicates, request optional AI assessment and review regression proposals | All | Assigned | No |
 | Approve, reject or delete cases | All | Assigned | No |
 | View, create or update bugs, including reopening | All | Assigned | Assigned |
 | Close or delete bugs | All | Assigned | No |
@@ -118,6 +121,11 @@ flowchart TD
     V -->|Yes| D[Draft]
     M --> D
     D --> Q{QA review}
+    D --> L[Compare potential duplicates]
+    L --> Q
+    R --> H[Revise requirement and inspect impact]
+    H --> N[Confirm or exclude proposed retests]
+    N -->|Confirmed and approved| A
     Q -->|Reject| J[Rejected]
     J -->|Revise| D
     Q -->|Approve| A[Approved]
@@ -125,6 +133,8 @@ flowchart TD
     A --> E[Run manually and save snapshot]
     A --> API[Run approved API configuration]
     E --> P[Pass]
+    API -->|Assertions pass| P
+    API -->|Assertions fail| F
     E --> B[Blocked]
     E --> F[Fail]
     F --> I[Report a bug]
@@ -210,10 +220,17 @@ A zero denominator yields `null` in the API and **N/A** in the UI. CSV exports p
 ```mermaid
 flowchart LR
     QA[QA reviewer] --> UI[React and Tailwind CSS]
-    UI -->|JSON requests| API[FastAPI routes]
+    UI -->|Session cookie and CSRF on writes| API[FastAPI authentication and project RBAC]
     API --> S[Services and Pydantic validation]
     S --> ORM[SQLAlchemy]
-    ORM --> DB[(PostgreSQL or SQLite)]
+    ORM --> DB[(PostgreSQL 18)]
+    AL[Alembic migrations] -->|Schema v16| DB
+    ORM --> SQ[(SQLite)]
+    S --> RUN[HTTPX runner for approved HTTPS targets]
+    S --> REV[Duplicate review and regression planning]
+    REV --> ORM
+    S --> AUD[Audit events]
+    AUD --> ORM
     S --> P{Configured AI provider}
     P --> M[Offline Mock]
     P --> O[OpenAI via HTTPX]
@@ -245,7 +262,7 @@ frontend/
   .env.example      Public API base URL
 tests/              API, workflow, provider and reporting tests
 docs/screenshots/   Browser captures from the sample project
-SPEC.md             MVP scope, acceptance criteria and metric definitions
+SPEC.md             V1 scope, acceptance criteria and metric definitions
 PROGRESS.md         Milestones, verification results and remaining QA work
 AGENTS.md           Repository contribution guidelines
 ```
@@ -276,7 +293,7 @@ Generation accepts 1–5 cases per request and up to 6,000 characters across the
 
 ## Continuous integration
 
-[TestFlow CI](https://github.com/halcyonlyson/TestFlowAI/actions/workflows/ci.yml) runs on pushes and pull requests targeting `main` and `develop/v1`. The workflow uses read-only repository access, Python 3.13, Node 22 and a disposable PostgreSQL 18 service. It checks private-file patterns, installs dependencies, runs Alembic upgrade and schema comparison, runs the full SQLite and PostgreSQL suite with Mock AI, builds the frontend and runs pip-audit and npm audit. Any skipped test fails the job. No runtime database, paid AI call, deployment or uploaded test artifact is required.
+[TestFlow CI](https://github.com/halcyonlyson/TestFlowAI/actions/workflows/ci.yml) runs on pushes and pull requests targeting `main` and `develop/v1`. The workflow uses read-only repository access, Python 3.13, Node 22 and a disposable PostgreSQL 18 service. It checks private-file patterns, installs dependencies, runs Alembic upgrade and schema comparison, runs the full SQLite and PostgreSQL suite with Mock AI, builds the frontend and runs pip-audit and npm audit. Any skipped test fails the job. No runtime database, paid AI call, deployment or uploaded test artifact is required. [Baseline run 53011516449](https://github.com/halcyonlyson/TestFlowAI/actions/runs/53011516449) completed successfully on develop/v1 at 0982454. Check the workflow history for subsequent branch runs.
 
 For a full local run, configure the dedicated `TEST_DATABASE_URL` described above, leave `AI_PROVIDER=mock` and run the checks below. Without a dedicated test URL only the SQLite subset is available. An isolated pre-auth SQLite fixture is generated when TF_LEGACY_COPY is unset. PostgreSQL integration tests use random schemas inside the local test database. Never set the test connection to an application database. To repeat dependency checks, freeze a fresh backend installation to a temporary file before installing pip-audit. Run `python -m pip_audit --disable-pip --no-deps -r PATH_TO_FREEZE` and `npm audit --audit-level=moderate` in the appropriate environments.
 
@@ -293,7 +310,7 @@ npm.cmd run build
 
 | TestFlow AI check | Observed result |
 | --- | --- |
-| Pytest regression | **215 passed, 0 skipped** on Windows with Python 3.13, PostgreSQL 18 and SQLite. Includes 208 baseline and 7 additional integration checks |
+| Pytest regression | **215/215 passed, 0 skipped** on Windows with Python 3.13, PostgreSQL 18 and SQLite. Includes 208 baseline and 7 additional integration checks |
 | Python dependency consistency | `pip check` found no broken requirements |
 | Production frontend | Vite build succeeded |
 | V1.7 clean install | pip check passed, 36 resolved Python packages audited and npm audit reported no known vulnerabilities at check time. The production build succeeded after npm ci. |
@@ -308,17 +325,17 @@ npm.cmd run build
 | Browser integration | Chrome headless exercised two projects and three separate accounts. Checks covered assignment, scoped selectors, generation, approval, execution attribution, audit filtering and revocation without re-login |
 | OpenAI integration | Mocked HTTP responses only. No paid requests or live model quality assessment |
 
-One Starlette TestClient deprecation warning remains for HTTPX. The automated suite tests TestFlow AI itself.
+Starlette warns about HTTPX in TestClient. The local release run also warned that Pytest could not write its cache. The automated suite tests TestFlow AI itself.
 
 **An’s Pet** is the designated demo system for manual QA. Real-world validation remains limited. No verified An’s Pet execution results, defects or coverage figures are claimed here. To complete that review, confirm the authorized environment, enter five verified requirements as R01–R05, review the generated cases and run them manually. Record only observed outcomes and compare the matrix and exports with QA notes.
 
-## Limitations and V1 direction
+## Limitations
 
 The production cookie configuration was exercised with TestClient over simulated HTTPS, including Secure, HttpOnly, SameSite and the host prefix. Live TLS termination, reverse proxy trust, cross-worker login throttling and operational disaster recovery remain unverified. The API runner only allows approved public HTTPS endpoints. A test-only HTTPX transport maps one named fixture to an independent loopback server. There is no localhost exception in production. Input filtering and pattern scans cannot guarantee detection of every secret.
 
 Before production use, test restore of protected PostgreSQL backups on a separate server, verify data and sequence values, and establish recovery targets. SQLite transfer and rollback tests do not cover PostgreSQL point-in-time recovery. The retained pre-cutover SQLite file does not include subsequent PostgreSQL writes.
 
-This development version is intended for a trusted local machine. Admins have access to every project. Keep local servers on loopback, protect database files and backups, and review CSV files before sharing. Server-side session and membership checks apply independently of the UI.
+This local portfolio release requires a trusted machine and is not production-ready. Admins have access to every project. Keep local servers on loopback, protect database files and backups, and review CSV files before sharing. Server-side session and membership checks apply independently of the UI.
 
 The UI loads project data into memory, and reports are assembled in memory. API execution requires a reviewed case and an authorized target. Browser automation of external systems is outside scope.
 

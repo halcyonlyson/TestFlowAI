@@ -104,7 +104,7 @@ G6 còn chờ phạm vi, môi trường được phép và 5 yêu cầu đã xá
 | V1.5 | AI Duplicate Detection | Hoàn thành |
 | V1.6 | Regression Impact Analysis | Hoàn thành |
 | V1.7 | CI/CD, Security & Integration Testing | Đã kiểm tra local, đối chiếu CI theo SHA trên Actions |
-| V1.8 | Portfolio & Release | Chưa bắt đầu |
+| V1.8 | Portfolio & Release | Đã chuẩn bị v1.0.0, xem Actions và tag để xác nhận phát hành |
 
 ### V1.0 — Upgrade Preparation
 
@@ -175,3 +175,10 @@ G6 còn chờ phạm vi, môi trường được phép và 5 yêu cầu đã xá
 - V1.4–V1.6 kiểm tra API runner, cảnh báo trùng, regression, IDOR theo dự án trên 12 đường dẫn, báo cáo và redaction. Test HTTP cục bộ giới hạn ở fixture cụ thể, giữ kiểm tra SSRF. Bổ sung luồng Mock AI → duyệt → lỗi → đóng lỗi → thay đổi yêu cầu → retest.
 - Pytest đạt 215/215, gồm 208 baseline và 7 lượt mới, không skip. Còn cảnh báo Starlette TestClient về HTTPX. Giữ HTTPX hiện tại để tránh thay đổi thư viện khi chưa kiểm chứng tương thích. npm ci và production build đạt. Chrome headless xác minh luồng và bố cục rộng 1440, 768, 390 px. pip-audit kiểm tra 36 gói và npm audit không phát hiện lỗ hổng đã biết tại thời điểm chạy.
 - Workflow TestFlow CI cho push và pull request vào main/develop/v1, PostgreSQL service độc lập, Mock AI, migration, kiểm thử, build và security checks, không CD. Đối chiếu trạng thái từng SHA trên GitHub Actions. Chưa xác minh triển khai HTTPS thật, giới hạn đăng nhập liên tiến trình hoặc khôi phục PostgreSQL thực tế. Bước tiếp theo là kiểm chứng các giới hạn này trước khi triển khai.
+
+### V1.8 – Portfolio & Release v1.0.0
+
+- Baseline develop/v1 0982454, [GitHub Actions SUCCESS](https://github.com/halcyonlyson/TestFlowAI/actions/runs/53011516449). README tiếng Anh cập nhật kiến trúc, luồng QA, RBAC, cài đặt, PostgreSQL/Alembic và CI. Bốn ảnh Chrome từ production build dùng Sample Store trên SQLite tạm.
+- Pytest 215/215 với SQLite, PostgreSQL kiểm thử và Mock AI. Cảnh báo HTTPX và quyền ghi cache Pytest. Vite build đạt. Đã kiểm tra ảnh, mẫu secrets, Gitignore và diff.
+- Chưa xác minh OpenAI live, kết quả thực tế An’s Pet, HTTPS thực, giới hạn đăng nhập đa tiến trình hay backup/restore PostgreSQL.
+- Tại thời điểm tạo commit, bước tiếp theo là kiểm tra [Actions theo SHA](https://github.com/halcyonlyson/TestFlowAI/actions/workflows/ci.yml) trên develop/v1 rồi main trước khi tạo tag và bản phát hành. Giữ v0.1.0 tại a8f64bc.
