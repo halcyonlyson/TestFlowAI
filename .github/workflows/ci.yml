@@ -2,9 +2,9 @@ name: TestFlow CI
 
 on:
   push:
-    branches: [main, develop/v1]
+    branches: [main, develop/v1, develop/v1.1]
   pull_request:
-    branches: [main, develop/v1]
+    branches: [main, develop/v1, develop/v1.1]
 
 permissions:
   contents: read

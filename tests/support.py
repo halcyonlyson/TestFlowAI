@@ -9,6 +9,7 @@ from backend.auth_schemas import NewUser
 from backend.auth_service import create_user
 from backend.models import User
 
+
 ORIGIN = "http://localhost:5173"
 
 

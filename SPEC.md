@@ -65,6 +65,48 @@ V1.0 chuẩn bị nâng cấp từ tag `v0.1.0` trên nhánh `develop/v1`. V1.1 
 | V1.7 | CI/CD, Security & Integration Testing | Tự động kiểm tra build, hồi quy, phân quyền, cách ly dự án và migration trên môi trường kiểm thử. Không đưa secrets vào log hoặc artifact. |
 | V1.8 | Portfolio & Release | Cập nhật README, ảnh demo, kết quả, giới hạn, nâng cấp và khôi phục. Chỉ hợp nhất khi CI đúng SHA develop/v1 thành công và main không xung đột. Chỉ gắn v1.0.0 sau CI thành công trên main. Giữ v0.1.0 và đối chiếu SHA local/remote. |
 
+### V1.1.0 — G0 chuẩn bị phạm vi Test Operations
+
+G0 chỉ tạo nhánh, kiểm kê khả năng tái sử dụng và chốt phạm vi. Không triển khai G1–G5, không thay đổi schema runtime, RBAC hiện có, Project Membership hoặc Audit Log.
+
+| Nhóm dự kiến | Hiện trạng tại v1.0.0 | Khả năng tái sử dụng | Phạm vi còn thiếu |
+| --- | --- | --- | --- |
+| Bug Evidence | Bug liên kết với Execution FAIL, có mô tả, bước tái hiện, expected/actual, severity và priority. G1 thêm ảnh/video ngoài public với metadata, SHA-256 và người upload | `Bug`, `Execution.snapshot`, báo cáo truy vết, quyền theo project, audit và storage key ngẫu nhiên | Chưa có retention policy, virus scanning hoặc object storage riêng |
+| Test Suite & Test Run | G2 thêm Suite theo project, Run từ Suite/danh sách case, snapshot RunCase, trạng thái và kết quả | Requirement → TestCase → Suite/Run → Execution, dashboard, traceability, CSV, RBAC và audit | Chưa có bulk scheduling, parallel workers hoặc notification |
+| Test Assignment | G3 giao Run Case cho Tester cùng project, có người giao, thời điểm, đổi/thu hồi trước kết quả | `ProjectMembership`, RBAC, `assigned_to_id`, audit và Execution hiện có | Chưa có hạn giao, thông báo, bulk assignment hoặc lịch sử assignment riêng |
+| Bug Comments & Assignment | G4 thêm comment theo project và assignee Tester với audit, thời gian và membership checks | `Bug`, `BugComment`, status transitions, audit và project scoping | Chưa có notification, comment edit/delete hoặc assignment history riêng |
+| Environment Management | API target được allowlist theo project, runner pin DNS/TLS | Project scoping, Pydantic validation và API runner config | Chưa có Environment thực thể, biến cấu hình an toàn, versioning, health check hay liên kết run |
+
+G1–G5 sẽ được triển khai theo các mốc riêng sau khi chốt model, migration, API contract và UI. Mọi thiết kế mới phải giữ Mock AI mặc định, không đưa secret vào evidence, comment, assignment hoặc environment, và phải có kiểm thử SQLite tạm cùng PostgreSQL test riêng.
+
+#### G1 — Bug Evidence contract
+
+- `POST /bugs/{bug_id}/evidence` nhận một multipart file. Chỉ nhận JPEG, PNG, GIF, WebP, MP4 hoặc WebM có signature phù hợp, tối đa 20 MiB. Tên hiển thị được làm sạch, còn storage key là token ngẫu nhiên.
+- `GET /bugs/{bug_id}/evidence` liệt kê metadata. `GET /bugs/{bug_id}/evidence/{evidence_id}` stream file qua API với `nosniff`. `DELETE` chỉ ADMIN hoặc QA_LEAD trong project. Mọi route đều đi qua session, CSRF, membership và ancestry check.
+- `bug_evidence` lưu bug, tên an toàn, MIME đã kiểm tra, kích thước, SHA-256, storage key, actor và UTC timestamp. Migration `v17` chỉ tạo bảng/index mới, giữ nguyên dữ liệu v16. File nằm ngoài thư mục public, mặc định `backend/.evidence` và có thể đổi bằng `EVIDENCE_STORAGE_DIR`.
+- G1 chưa bao gồm comment, assignment, suite/run hoặc environment. Chưa có antivirus, quota theo project, retention, object storage, resumable upload hoặc xử lý video/ảnh chuyên sâu.
+
+#### G2 — Test Suite & Test Run contract
+
+- `test_suites` thuộc một project. `test_suite_cases` có unique `(suite_id, test_case_id)` và chỉ nhận case cùng project. Chỉ ADMIN/QA_LEAD quản lý suite membership.
+- `test_runs` thuộc project, có thể tham chiếu một suite. Khi tạo, hệ thống chốt snapshot của từng APPROVED TestCase vào `test_run_cases`. Không cho duplicate case, suite khác project hoặc case chưa APPROVED.
+- `GET/POST /test-suites`, `GET /test-suites/{id}`, `POST/DELETE /test-suites/{id}/cases/{case_id}` quản lý suite. `GET/POST /test-runs`, `GET /test-runs/{id}`, `PATCH /test-runs/{id}/status` và `PATCH /test-runs/{id}/cases/{run_case_id}` quản lý run.
+- Kết quả RunCase tạo đúng một Execution hiện có với snapshot RunCase. Bug tiếp tục liên kết Execution FAIL. RunCase đã có kết quả không được ghi đè. G2 chưa bao gồm assignment, comments, environment hoặc parallel execution.
+
+#### G3 — Test Assignment contract
+
+- `test_run_cases.assigned_to_id`, `assigned_by_id` và `assigned_at` lưu Tester được giao. Chỉ ADMIN/QA_LEAD có thể giao, đổi hoặc thu hồi. Người nhận phải là tài khoản TESTER active và có membership đúng project.
+- `PATCH /test-runs/{run_id}/cases/{run_case_id}/assignment` nhận `{"user_id": id}` để giao/đổi hoặc `{"user_id": null}` để thu hồi. Không cho đổi sau khi Run Case đã có kết quả. Audit ghi `assign`, `reassign` hoặc `unassign`.
+- `GET /test-runs/assigned` trả các Run có case được giao cho Tester hiện tại. Tester chỉ ghi kết quả Run Case được giao cho mình. ADMIN/QA_LEAD giữ quyền quản lý hiện có.
+- G3 không thêm assignment cho Bug, notification, deadline, bulk assignment hoặc history riêng. G4/G5 chưa triển khai.
+
+#### G4 — Bug Comments & Assignment contract
+
+- `bug_comments` lưu nội dung 1–2.000 ký tự, author và UTC timestamp. Thành viên có quyền xem Bug được xem/thêm comment. API trả text qua JSON để React render text an toàn, không dùng HTML tùy ý.
+- `PATCH /bugs/{bug_id}/assignment` nhận Tester active cùng project hoặc `null` để thu hồi. Chỉ ADMIN/QA_LEAD được giao, đổi hoặc thu hồi. Audit dùng action `assign`, `reassign`, `unassign` trên resource `bug`.
+- `GET/POST /bugs/{bug_id}/comments` liệt kê theo thời gian và thêm comment. Mọi route giữ session, CSRF, project ancestry và membership. Người bị gỡ khỏi project không còn truy cập Bug/comment.
+- Migration `v20` thêm ba trường assignment vào `bugs` và bảng `bug_comments`. G4 chưa có comment edit/delete, notification, deadline, assignment history hoặc G5 Environment Management.
+
 ### V1.1 — Xác thực và phân quyền hệ thống
 
 | Thao tác | ADMIN | QA_LEAD | TESTER |
@@ -151,3 +193,9 @@ Ma trận này thay thế giới hạn tạm thời của V1.1. Vai trò vẫn t
 | Provider và kiểm thử | Giữ Mock mặc định và kiểm tra phản hồi bằng Pydantic. Tách gợi ý trùng lặp khỏi thao tác sinh ca. Duy trì kiểm thử ngoại tuyến và bổ sung fixture theo quyền khi bảo vệ API. |
 
 Trước khi thay đổi dữ liệu, tạo bản sao lưu nhất quán và thử khôi phục trên môi trường riêng. Không reset, xóa hoặc ghi đè SQLite runtime của MVP. Khi di chuyển, đối chiếu số bản ghi từng bảng, ID, liên kết, lịch sử thực thi, lỗi và báo cáo. Chỉ chuyển sang đích đã kiểm chứng. Nếu đối soát không đạt, giữ nguồn cũ và dùng quy trình khôi phục đã thử.
+### V1.1.0 - G5 Environment Management
+
+- `environments` thuộc project lưu tên duy nhất, loại DEV/TEST/STAGING/PROD, HTTPS base URL, version, mô tả và trạng thái active. Alembic v21 thêm bảng và liên kết nullable `test_runs.environment_id` cùng `environment_snapshot`.
+- ADMIN/QA_LEAD quản lý environment theo project; thành viên được xem. Run chỉ nhận environment active cùng project và lưu snapshot bất biến khi tạo, không tự động health check.
+- API `/environments` và `/environments/{id}/health` giữ RBAC, membership, CSRF và audit. URL chỉ HTTPS, không userinfo/query/fragment, chỉ port 443, chặn địa chỉ nội bộ và redirect; health không lưu body/secrets.
+- UI quản lý environment và chọn environment khi tạo Test Run. Health check dùng HTTPX runner hiện có với timeout/SSRF safeguards.

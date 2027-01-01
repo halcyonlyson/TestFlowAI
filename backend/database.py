@@ -50,7 +50,7 @@ def make_engine(path=None):
 def initialize(engine):
     if engine.dialect.name == "postgresql":
         with engine.connect() as conn:
-            if conn.scalar(text("SELECT version_num FROM alembic_version")) != "v16":
+            if conn.scalar(text("SELECT version_num FROM alembic_version")) != "v21":
                 raise RuntimeError("Run Alembic upgrade head")
         return
     # SQLite create_all does not add columns to existing tables.
@@ -74,6 +74,15 @@ def initialize(engine):
         for table, column in (("test_cases", "reviewed_by_id"), ("executions", "executed_by_id")):
             if column not in {c["name"] for c in inspect(conn).get_columns(table)}:
                 conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER REFERENCES users(id)")
+        for column in ("assigned_to_id", "assigned_by_id"):
+            if column not in {c["name"] for c in inspect(conn).get_columns("bugs")}:
+                conn.exec_driver_sql(f"ALTER TABLE bugs ADD COLUMN {column} INTEGER REFERENCES users(id)")
+        if "assigned_at" not in {c["name"] for c in inspect(conn).get_columns("bugs")}:
+            conn.exec_driver_sql("ALTER TABLE bugs ADD COLUMN assigned_at VARCHAR")
+        if "environment_id" not in {c["name"] for c in inspect(conn).get_columns("test_runs")}:
+            conn.exec_driver_sql("ALTER TABLE test_runs ADD COLUMN environment_id INTEGER REFERENCES environments(id)")
+        if "environment_snapshot" not in {c["name"] for c in inspect(conn).get_columns("test_runs")}:
+            conn.exec_driver_sql("ALTER TABLE test_runs ADD COLUMN environment_snapshot JSON")
 
 
 def get_session(request: Request):

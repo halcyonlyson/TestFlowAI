@@ -7,10 +7,15 @@ from sqlalchemy.orm.exc import StaleDataError
 from .impact import revise
 from .access import project_of, require, same_project, scoped
 from .audit import changes_for, log_event
-from .models import AuditLog, Bug, Execution, Project, ProjectMembership, Requirement, TestCase
+from .models import (AuditLog, Bug, BugEvidence, Execution, Project, ProjectMembership,
+                     BugComment, Environment, Requirement, TestCase, TestRun, TestRunCase, TestSuite, TestSuiteCase)
 
 TYPES = {Project: "project", Requirement: "requirement", TestCase: "test_case",
-         Execution: "execution", Bug: "bug", ProjectMembership: "membership"}
+         Execution: "execution", Bug: "bug", BugEvidence: "bug_evidence",
+         TestSuite: "test_suite", TestSuiteCase: "test_suite_case", TestRun: "test_run",
+         TestRunCase: "test_run_case", ProjectMembership: "membership"}
+TYPES[BugComment] = "bug_comment"
+TYPES[Environment] = "environment"
 
 
 def find(db, model, key):

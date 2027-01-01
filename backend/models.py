@@ -152,8 +152,125 @@ class Bug(Base):
     actual_result: Mapped[str]
     severity: Mapped[str]
     priority: Mapped[str]
+    assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    assigned_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    assigned_at: Mapped[str | None]
+    assignee: Mapped[User | None] = relationship(foreign_keys=[assigned_to_id], lazy="joined")
+    assigner: Mapped[User | None] = relationship(foreign_keys=[assigned_by_id], lazy="joined")
     status: Mapped[str] = mapped_column(default="OPEN")
     created_at: Mapped[str] = mapped_column(default=utc_now)
     updated_at: Mapped[str] = mapped_column(default=utc_now, onupdate=utc_now)
     version: Mapped[int] = mapped_column()
     __mapper_args__ = {"version_id_col": version}
+
+
+class BugEvidence(Base):
+    __tablename__ = "bug_evidence"
+    __table_args__ = (UniqueConstraint("storage_key"),
+                      Index("ix_bug_evidence_bug", "bug_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bug_id: Mapped[int] = mapped_column(ForeignKey("bugs.id", ondelete="CASCADE"))
+    original_filename: Mapped[str]
+    media_type: Mapped[str]
+    size_bytes: Mapped[int]
+    sha256: Mapped[str]
+    storage_key: Mapped[str]
+    uploaded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    uploaded_at: Mapped[str] = mapped_column(default=utc_now)
+    uploader: Mapped[User | None] = relationship(lazy="joined")
+
+    @property
+    def uploaded_by(self):
+        return self.uploader.username if self.uploader else None
+
+
+class BugComment(Base):
+    __tablename__ = "bug_comments"
+    __table_args__ = (Index("ix_bug_comments_bug", "bug_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bug_id: Mapped[int] = mapped_column(ForeignKey("bugs.id", ondelete="CASCADE"))
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    content: Mapped[str]
+    created_at: Mapped[str] = mapped_column(default=utc_now)
+    author: Mapped[User | None] = relationship(lazy="joined")
+
+    @property
+    def author_username(self):
+        return self.author.username if self.author else None
+
+
+class Environment(Base):
+    __tablename__ = "environments"
+    __table_args__ = (UniqueConstraint("project_id", "name"),
+                      CheckConstraint("kind IN ('DEV','TEST','STAGING','PROD')"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str]
+    kind: Mapped[str]
+    base_url: Mapped[str]
+    version: Mapped[str]
+    active: Mapped[bool] = mapped_column(default=True)
+    description: Mapped[str]
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[str] = mapped_column(default=utc_now)
+    updated_at: Mapped[str] = mapped_column(default=utc_now, onupdate=utc_now)
+    version_id: Mapped[int] = mapped_column(default=1)
+    __mapper_args__ = {"version_id_col": version_id}
+
+
+class TestSuite(Base):
+    __tablename__ = "test_suites"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str]
+    description: Mapped[str]
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[str] = mapped_column(default=utc_now)
+    updated_at: Mapped[str] = mapped_column(default=utc_now, onupdate=utc_now)
+    version: Mapped[int] = mapped_column()
+    __mapper_args__ = {"version_id_col": version}
+
+
+class TestSuiteCase(Base):
+    __tablename__ = "test_suite_cases"
+    __table_args__ = (UniqueConstraint("suite_id", "test_case_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    suite_id: Mapped[int] = mapped_column(ForeignKey("test_suites.id", ondelete="CASCADE"), index=True)
+    test_case_id: Mapped[int] = mapped_column(ForeignKey("test_cases.id", ondelete="CASCADE"), index=True)
+    added_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    added_at: Mapped[str] = mapped_column(default=utc_now)
+
+
+class TestRun(Base):
+    __tablename__ = "test_runs"
+    __table_args__ = (CheckConstraint("status IN ('PLANNED','RUNNING','COMPLETED','CANCELLED')"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    suite_id: Mapped[int | None] = mapped_column(ForeignKey("test_suites.id"), index=True)
+    environment_id: Mapped[int | None] = mapped_column(ForeignKey("environments.id"), index=True)
+    environment_snapshot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    name: Mapped[str]
+    status: Mapped[str] = mapped_column(default="PLANNED")
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[str] = mapped_column(default=utc_now)
+    updated_at: Mapped[str] = mapped_column(default=utc_now, onupdate=utc_now)
+    version: Mapped[int] = mapped_column()
+    __mapper_args__ = {"version_id_col": version}
+
+
+class TestRunCase(Base):
+    __tablename__ = "test_run_cases"
+    __table_args__ = (UniqueConstraint("run_id", "test_case_id"),
+                      CheckConstraint("result IN ('NOT_RUN','PASS','FAIL','BLOCKED')"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("test_runs.id", ondelete="CASCADE"), index=True)
+    test_case_id: Mapped[int] = mapped_column(ForeignKey("test_cases.id"), index=True)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    result: Mapped[str] = mapped_column(default="NOT_RUN")
+    execution_id: Mapped[int | None] = mapped_column(ForeignKey("executions.id"), index=True)
+    recorded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    recorded_at: Mapped[str | None]
+    assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    assigned_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    assigned_at: Mapped[str | None]

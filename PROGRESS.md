@@ -106,6 +106,45 @@ G6 còn chờ phạm vi, môi trường được phép và 5 yêu cầu đã xá
 | V1.7 | CI/CD, Security & Integration Testing | Đã kiểm tra local, đối chiếu CI theo SHA trên Actions |
 | V1.8 | Portfolio & Release | Đã chuẩn bị v1.0.0, xem Actions và tag để xác nhận phát hành |
 
+### V1.1.0 — G0 chuẩn bị nhánh
+
+- Đã xác minh baseline `v1.0.0` và commit `ce44768` trên working tree sạch. Tạo và chuyển sang `develop/v1.1` từ đúng tag, chưa commit hoặc push.
+- Đã rà soát có chọn lọc models, schemas, routers, services, UI và tests. Bug, Execution/snapshot, Project Membership, RBAC, Audit Log, dashboard, traceability và CSV đã có. Bug Evidence dạng tệp, Test Suite/Run, Test Assignment, Bug Comments/Assignment và Environment Management riêng chưa có.
+- Chạy `backend/.venv/Scripts/python.exe -m pytest -q --tb=short` với Mock AI và bộ fixture hiện có: **215 passed, 0 skipped**. Còn cảnh báo Starlette TestClient về HTTPX và Pytest không ghi được cache trong workspace. Không dùng hoặc thay đổi database runtime.
+- Chưa triển khai G1–G5, chưa đổi schema, dependency, main hoặc tag `v1.0.0`. Bước tiếp theo là chốt contract và migration cho từng nhóm sau khi có quyết định phạm vi.
+
+### V1.1.0 — G1 Bug Evidence
+
+- Đã thêm `BugEvidence`, Alembic `v17`, metadata MIME/kích thước/SHA-256, actor upload và storage key token ngẫu nhiên. SQLite tạo bảng tương thích khi khởi động, PostgreSQL yêu cầu `alembic upgrade head` lên v17.
+- Đã thêm API list, multipart upload, download qua `FileResponse` có `nosniff` và delete. Mọi thao tác kiểm tra ancestry Bug → Execution → TestCase → Requirement → Project. Upload đi qua CSRF/RBAC/membership hiện có; delete giới hạn ADMIN/QA_LEAD.
+- Đã thêm UI Bug Detail với danh sách, preview ảnh/video, download, trạng thái upload và lỗi. Storage mặc định `backend/.evidence`, không public, tên file làm sạch và file không được truy cập bằng path người dùng.
+- Đã thêm tests cho upload hợp lệ, metadata/hash, preview/download, delete/audit, MIME sai, quá 20 MiB và ID evidence/bug ngoài phạm vi. G1 không triển khai G2–G5.
+- Kiểm thử riêng G1 đạt 3/3. Production build đạt khi xuất vào thư mục tạm `.build-g1`; build mặc định bị Windows chặn dọn `frontend/dist` cũ bằng `EPERM`. Toàn bộ regression đang được chạy lại.
+
+### V1.1.0 — G2 Test Suite & Test Run
+
+- Đã thêm `TestSuite`, `TestSuiteCase`, `TestRun`, `TestRunCase` và Alembic `v18`. Migration chỉ tạo bảng/index mới, giữ nguyên dữ liệu v17 và yêu cầu PostgreSQL nâng lên v18.
+- Suite thuộc project, chống duplicate và liên kết khác project. Run nhận suite, chốt snapshot từng APPROVED case, theo dõi `NOT_RUN/PASS/FAIL/BLOCKED` và trạng thái `PLANNED/RUNNING/COMPLETED/CANCELLED`.
+- Ghi kết quả RunCase tạo đúng một Execution hiện có, giữ Bug/traceability. RunCase đã có kết quả trả 409. RBAC, CSRF, membership, project scoping và Audit Log dùng lại dependency/ancestry hiện có.
+- UI thêm Test Suites và Test Runs với tạo suite/run, thêm case, start run và ghi PASS/FAIL/BLOCKED. G2 chưa triển khai G3–G5.
+- Test G2 đạt 3/3, migration/security targeted đạt 6/6. Production build đạt khi xuất vào `.build-g2b`; build mặc định vẫn bị Windows `EPERM` khi dọn `frontend/dist` cũ. Regression toàn bộ cần chạy lại sau khi chốt v18.
+
+### V1.1.0 — G3 Test Assignment
+
+- Đã thêm `assigned_to_id`, `assigned_by_id`, `assigned_at` vào `test_run_cases` và Alembic `v19`, bảo toàn Run Case cũ. PostgreSQL yêu cầu nâng head lên v19.
+- ADMIN/QA_LEAD có thể giao, đổi hoặc thu hồi Run Case cho Tester active thuộc cùng project. Backend chặn role sai, tài khoản disabled, membership thiếu, khác project và thay đổi sau khi đã có kết quả.
+- Tester xem `GET /test-runs/assigned` và chỉ ghi PASS/FAIL/BLOCKED cho Run Case được giao. Execution, Bug và traceability hiện có được giữ nguyên. Audit ghi `assign`, `reassign`, `unassign`.
+- UI Test Runs hiển thị người được giao, dropdown assignment theo membership và danh sách Run được giao cho Tester.
+- G3 tests đạt 5/5. Frontend production build đạt khi xuất vào `.build-g3`. Full regression sau G2 là 221 tests, chưa chạy lại sau v19. Compile Python có cảnh báo quyền ghi `backend/__pycache__` trong workspace.
+
+### V1.1.0 — G4 Bug Comments & Assignment
+
+- Đã thêm `BugComment`, các trường `assigned_to_id`, `assigned_by_id`, `assigned_at` vào Bug và Alembic `v20`. Dữ liệu Bug cũ giữ nguyên, assignment mặc định null.
+- Thành viên có quyền truy cập Bug có thể xem/thêm comment 1–2.000 ký tự. Nội dung trả JSON và React render như text, không cho HTML tùy ý. Comment ghi author, timestamp và audit.
+- ADMIN/QA_LEAD giao, đổi hoặc thu hồi Bug assignee cho Tester active cùng project. Ghi audit `assign`, `reassign`, `unassign`. Người bị gỡ membership bị chặn ở Bug và comment theo project scoping.
+- Bug Detail thêm khu vực comments theo thời gian, trạng thái gửi/lỗi và dropdown assignee theo membership.
+- G4 tests đạt 2/2 sau khi bổ sung đổi người. Full regression trước G4 đã đạt 223 test sau sửa assertion v19. Regression sau v20 và frontend build cần chạy lại trước bàn giao.
+
 ### V1.0 — Upgrade Preparation
 
 - Trước khi tạo nhánh, working tree sạch trên main. Đã xác minh origin là `https://github.com/halcyonlyson/TestFlowAI.git`. Nhánh main và tag v0.1.0 trên local và GitHub cùng trỏ tới `a8f64bc09da3c78667f4664c925a3ec5c247548a`. Đã tạo và chuyển sang nhánh local `develop/v1` từ commit này.
@@ -182,3 +221,33 @@ G6 còn chờ phạm vi, môi trường được phép và 5 yêu cầu đã xá
 - Pytest 215/215 với SQLite, PostgreSQL kiểm thử và Mock AI. Cảnh báo HTTPX và quyền ghi cache Pytest. Vite build đạt. Đã kiểm tra ảnh, mẫu secrets, Gitignore và diff.
 - Chưa xác minh OpenAI live, kết quả thực tế An’s Pet, HTTPS thực, giới hạn đăng nhập đa tiến trình hay backup/restore PostgreSQL.
 - Tại thời điểm tạo commit, bước tiếp theo là kiểm tra [Actions theo SHA](https://github.com/halcyonlyson/TestFlowAI/actions/workflows/ci.yml) trên develop/v1 rồi main trước khi tạo tag và bản phát hành. Giữ v0.1.0 tại a8f64bc.
+### V1.1.0 - G5 Environment Management
+
+Đã hoàn tất model/schema/service/router, UI quản lý và chọn environment, migration Alembic v21, project scoping/RBAC/CSRF/audit, HTTPS/SSRF validation, health check an toàn và snapshot environment của Test Run. Đã thêm test CRUD, duplicate, URL nguy hiểm, isolation, inactive và snapshot; frontend build cô lập đạt. Full regression cần chạy lại với basetemp khả dụng; lần chạy gần nhất bị Windows chặn thư mục pytest tạm.
+### G6 - Nghiệm thu v1.1.0
+
+Đã kiểm tra branch/HEAD, migration v21, security diff và frontend production build cô lập (PASS). Full regression chưa đạt nghiệm thu: pytest tiếp tục bị treo/không trả kết quả trên Windows dù đã chuyển TMP/TEMP và basetemp sang thư mục workspace mới; không có kết luận passed/failed hợp lệ. PostgreSQL integration chưa thể xác minh trong phiên do cùng bộ test bị treo. Trạng thái: NOT READY; cần chạy lại trên runner có quyền temp và PostgreSQL test service.
+### G6.1 - Chẩn đoán blocker
+
+Verbose pytest xác định treo ngay tại `tests/test_environment.py::test_environment_crud_health_and_run_snapshot` trong fixture/setup, trước assertion. Nhiều tiến trình Python pytest/backend còn sót từ các lần chạy trước đã giữ tài nguyên; đã dừng các tiến trình test thuộc virtualenv, không đụng runtime. Chạy lại với TMP/TEMP/basetemp mới và tắt plugin anyio vẫn treo, nên chưa có số liệu regression hợp lệ. WSL2 bị hệ điều hành từ chối (`Wsl/E_ACCESSDENIED`), không thể dùng runner Ubuntu. PostgreSQL integration và migration v21 chưa thể xác minh trong điều kiện hiện tại. Frontend build và diff check vẫn PASS. Kết luận: NOT READY; cần runner sạch/quyền tiến trình và PostgreSQL test service.
+### G6.1 diagnostic update
+
+Faulthandler captured the exact wait: `tests/support.py:27` entering Starlette `TestClient`, blocked in AnyIO `run_blocking_portal` while Python 3.13 ProactorEventLoop creates its Windows socketpair (`socket.py:295 accept` / `asyncio/windows_events.py`). The Environment test has not reached DB setup, transaction, health check, HTTPX mock, or teardown. A 25-second process timeout reproduced it; no application assertion or network call is responsible. WSL2 remains unavailable with `Wsl/E_ACCESSDENIED`. No safe in-scope code fix was identified; changing timeout or skipping would hide an environment/runtime defect. Status remains NOT READY.
+### G6.3 - Windows event-loop workaround
+
+Đã thử `WindowsSelectorEventLoopPolicy` trong `tests/support.py` trước khi tạo TestClient, chỉ ở test process; test Environment vẫn treo và bị timeout 45 giây. Đã hoàn nguyên thử nghiệm vì không khắc phục được. `py -0p` không phát hiện Python 3.12; không có runtime thay thế khả dụng. Không sửa production, không skip/assertion. Trạng thái NOT READY; cần môi trường Python/Windows khác hoặc sửa tương thích Starlette/AnyIO có kiểm chứng riêng.
+### G6.4 - ASGITransport attempt
+
+Đã rà soát `create_app` lifespan: DB engine được tạo trong `app.router.lifespan_context`, còn HTTPX `ASGITransport` không tự quản lý lifespan. Vì vậy AsyncClient chỉ có thể thay TestClient nếu helper tự mở lifespan context và tự duy trì cookie/CSRF; đây là thay đổi infrastructure lớn cho toàn bộ bộ test hiện tại. Không áp dụng dở dang để tránh thay đổi semantics. Blocker Windows nằm trước request tại AnyIO portal, không phải health check hay DB. Trạng thái NOT READY.
+### G6.5 - Docker nghiệm thu
+
+Docker CLI có nhưng Docker Engine không khả dụng: không kết nối được `npipe:////./pipe/docker_engine` (daemon chưa chạy/không tồn tại), đồng thời Docker config bị Access Denied. Do đó không tạo container Linux/Python 3.12 hay PostgreSQL test container, không có kết quả pytest/migration hợp lệ. Frontend production build cô lập PASS (`.build-g65`), secret scan không phát hiện key thật, `git diff --check` PASS. Trạng thái NOT READY; không tạo hoặc dọn tài nguyên Docker vì daemon bị chặn.
+### G6.5 Docker retry
+
+Docker Desktop daemon is now reachable only with escalated host permission (Docker Desktop 4.103.0, Linux engine). The initial full-repository mount was correctly rejected by the safety layer because it could expose `.env`, runtime data or uploads. A sanitized copy attempt using `robocopy` did not complete within the command window, so no container test was started and no Docker resources were created. Pytest/PostgreSQL/migration results remain unavailable; status NOT READY.
+### G6.5 Docker nghiệm thu - kết quả
+
+Bản sao sanitized ngoài repo chỉ gồm backend/frontend/tests/config cần thiết, không có `.git`, `.env`, runtime DB/uploads, venv/cache/build; xác nhận đủ migration v17-v21 và test G1-G5. Linux `python:3.12-slim`: Environment `2 passed`; full regression `198 passed, 4 skipped, 1 warning`, exit 0. PostgreSQL 16 container riêng đã tạo và dọn; integration không chạy được vì fixture guard yêu cầu host `localhost/127.0.0.1`, trong container kết nối qua `host.docker.internal` nên trả `Expected local testflow_v13_test` (3 setup errors), không phải lỗi migration. Frontend build/diff check PASS. Do PostgreSQL migration/FK chưa có bằng chứng hợp lệ, trạng thái NOT READY.
+### G6.5 - PostgreSQL nghiệm thu hoàn tất
+
+PostgreSQL 16 test container chạy riêng với pytest container dùng `--network container:<postgres>` và `TEST_DATABASE_URL` qua `127.0.0.1`, giữ nguyên guard. `tests/test_postgres.py`: 3 passed. Full regression với PostgreSQL bật: **227 passed, 0 failed, 0 skipped, 1 warning**, exit 0; bốn skip trước đó là các test yêu cầu PostgreSQL khi biến môi trường chưa bật. Migration fixture đã upgrade schema test lên head v21, kiểm tra dữ liệu legacy/FK và teardown schema; test downgrade/upgrade riêng theo fixture hoàn tất. Container và source tạm đã dọn. Kết luận: READY cho nghiệm thu kiểm thử v1.1.0 (giới hạn còn lại là cảnh báo Starlette HTTPX).
